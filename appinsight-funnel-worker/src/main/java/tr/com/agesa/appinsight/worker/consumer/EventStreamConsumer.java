@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import tr.com.agesa.appinsight.common.redis.RedisKeys;
 import tr.com.agesa.appinsight.worker.config.WorkerProperties;
 import tr.com.agesa.appinsight.worker.service.EventIngestService;
+import tr.com.agesa.appinsight.worker.service.FunnelMatchingService;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -44,6 +45,7 @@ public class EventStreamConsumer {
 
     private final StringRedisTemplate redis;
     private final EventIngestService ingestService;
+    private final FunnelMatchingService matchingService;
     private final WorkerProperties properties;
     private final ObjectMapper objectMapper;
     private final AtomicBoolean running = new AtomicBoolean(true);
@@ -52,10 +54,12 @@ public class EventStreamConsumer {
 
     public EventStreamConsumer(StringRedisTemplate redis,
                                EventIngestService ingestService,
+                               FunnelMatchingService matchingService,
                                WorkerProperties properties,
                                ObjectMapper objectMapper) {
         this.redis = redis;
         this.ingestService = ingestService;
+        this.matchingService = matchingService;
         this.properties = properties;
         this.objectMapper = objectMapper;
     }
@@ -151,11 +155,24 @@ public class EventStreamConsumer {
         String appId = streamKey == null ? null : streamKey.substring(streamKey.indexOf(':') + 1);
         try {
             ingestService.process(toEvent(appId, record.getValue()), properties.dryRun());
+
+            // Funnel eşleştirme. Node'da bu AYRI bir tüketici (funnel-matchers grubu) ama karar
+            // mantığı aynı event üzerinde çalışıyor; tek tüketicide birleştirmek gölge modda
+            // karar diff'ini kolaylaştırıyor. Cutover'da ayrı gruba bölünecek — docs/BACKLOG.md.
+            matchingService.matchScreenEvent(UUID.fromString(appId), stringFields(record.getValue()));
+
             // Node ile aynı sıra: önce işle, sonra ack. İşlem patlarsa mesaj pending kalır.
             redis.opsForStream().acknowledge(streamKey, properties.consumerGroup(), record.getId());
         } catch (Exception e) {
             log.error("Event işlenemedi: appId={} id={}", appId, record.getId(), e);
         }
+    }
+
+    /** Stream alanlarını ham String haritasına çevirir (matcher bu biçimi bekliyor). */
+    private static Map<String, String> stringFields(Map<Object, Object> fields) {
+        Map<String, String> out = new java.util.LinkedHashMap<>();
+        fields.forEach((k, v) -> out.put(String.valueOf(k), v == null ? null : String.valueOf(v)));
+        return out;
     }
 
     /** Stream alanları: device_id, session_id, screen, event, ts, duration, platform, props. */

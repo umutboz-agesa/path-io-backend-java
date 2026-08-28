@@ -14,7 +14,7 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | 0 | Gradle iskelet, common lib, admin dikey dilimi (apps CRUD), Dockerfile + Jenkinsfile | 🟢 Kod + altyapı tamam, deploy hattı bekliyor |
 | 1 | admin mini-service — 51 endpoint | 🟢 **48/51** — kalan 3 uç WS'e bağlı, Faz 4'te |
 | 2 | funnel-worker — eventProcessor (Redis Streams → TimescaleDB) | 🟢 Tamam — canlı event ile parite doğrulandı |
-| 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟡 ~%45 — SDK durum makinesi + karar fonksiyonları bitti |
+| 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟢 Tamam — gölge diff koşusu ile doğrulandı |
 | 4 | realtime mini-service — WS ağ geçidi + insightEngine | — |
 | 5 | gcl-bridge — Pub/Sub → Redis | — |
 | 6 | Parity & cutover | — |
@@ -115,6 +115,20 @@ ve canlı sistem bozulurdu. Cutover'da `consumer-group: event-processors`,
 
 **Eksik:** portal WS'ine `live_event` yayını — realtime mini-service'i (Faz 4) bekliyor.
 Gölge modda zaten yayın yapılmamalı (portal çift kayıt görürdü).
+
+### Faz 3 gölge diff koşusu
+
+3 adımlı bir `session_once` funnel'a, araya alakasız bir ekran serpiştirilmiş 4 eventlik akış
+gönderildi. Node gerçek anahtarlara, Java `shadow:` ön ekli anahtarlara yazdı:
+
+| | Node (gerçek) | Java (gölge) |
+|---|---|---|
+| `funnel_state` (akış sonunda) | yok ✓ | yok ✓ |
+| `funnel_visit_fired:…:{device}:{session}` | var ✓ | var ✓ |
+| Karar dizisi | started → advanced → completed | **aynı** |
+
+Alakasız event ikisinde de akışı ilerletmedi. Java'nın karar dizisi `funnel.decision` logger'ına
+tek satırlık karşılaştırılabilir biçimde yazılıyor.
 
 ### Faz 2 parite doğrulaması (canlı event)
 
