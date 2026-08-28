@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: appinsight-realtime
+
+server:
+  # Node WS'i 3001'de; Java paralel dönemde 3011'de dinler ki gerçek cihaz trafiği çalınmasın.
+  port: ${SERVER_PORT:3011}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    tr.com.agesa.appinsight: INFO

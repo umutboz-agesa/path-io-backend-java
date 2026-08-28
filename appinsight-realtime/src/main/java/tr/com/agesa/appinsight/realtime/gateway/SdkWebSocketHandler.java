@@ -1,0 +1,86 @@
+package tr.com.agesa.appinsight.realtime.gateway;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+import tr.com.agesa.appinsight.realtime.handler.SdkInitHandler;
+import tr.com.agesa.appinsight.realtime.handler.SdkMessageHandler;
+
+/**
+ * {@code /sdk} uç noktası — SDK bağlantıları.
+ *
+ * <p><b>STOMP DEĞİL, ham TextWebSocketHandler.</b> iOS SDK düz JSON gönderiyor ve mesajı
+ * {@code type} alanına göre ayırıyor; STOMP kendi çerçeve protokolünü ekleyeceği için
+ * SDK'nın hiçbir mesajı çözülemezdi (yol haritası §4'ün açık uyarısı).
+ */
+@Component
+public class SdkWebSocketHandler extends TextWebSocketHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(SdkWebSocketHandler.class);
+
+    private final ObjectMapper objectMapper;
+    private final SdkConnectionManager connectionManager;
+    private final SdkInitHandler initHandler;
+    private final SdkMessageHandler messageHandler;
+
+    public SdkWebSocketHandler(ObjectMapper objectMapper,
+                               SdkConnectionManager connectionManager,
+                               SdkInitHandler initHandler,
+                               SdkMessageHandler messageHandler) {
+        this.objectMapper = objectMapper;
+        this.connectionManager = connectionManager;
+        this.initHandler = initHandler;
+        this.messageHandler = messageHandler;
+    }
+
+    @Override
+    protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+        JsonNode msg;
+        try {
+            msg = objectMapper.readTree(message.getPayload());
+        } catch (Exception e) {
+            // Node: {"error":"Invalid JSON"} — bağlantı KAPATILMAZ
+            send(session, "{\"error\":\"Invalid JSON\"}");
+            return;
+        }
+
+        String type = msg.path("type").asText("");
+        try {
+            switch (type) {
+                case "sdk_init" -> initHandler.handle(session, msg);
+                case "screen_event" -> messageHandler.handleScreenEvent(session, msg);
+                case "insight_action" -> messageHandler.handleInsightAction(msg);
+                case "insight_optout" -> messageHandler.handleInsightOptout(msg);
+                case "member_register" -> messageHandler.handleMemberRegister(session, msg);
+                default -> log.warn("Bilinmeyen WS mesaj tipi: {}", type);
+            }
+        } catch (Exception e) {
+            log.error("WS mesajı işlenemedi — type={}", type, e);
+        }
+    }
+
+    @Override
+    public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        SdkConnectionManager.SdkConnection connection = connectionManager.findBySession(session);
+        if (connection != null) {
+            messageHandler.endSession(connection.sessionId());
+            connectionManager.unregister(connection.deviceId());
+        }
+    }
+
+    private void send(WebSocketSession session, String payload) {
+        try {
+            synchronized (session) {
+                session.sendMessage(new TextMessage(payload));
+            }
+        } catch (Exception e) {
+            log.warn("WS yanıtı gönderilemedi: {}", e.getMessage());
+        }
+    }
+}

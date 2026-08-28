@@ -1,0 +1,19 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/insight_platform
+    username: insight
+    password: password
+    hikari:
+      maximum-pool-size: 5
+      pool-name: appinsight-realtime-pool
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+server:
+  port: 3011
+
+logging:
+  level:
+    tr.com.agesa.appinsight: DEBUG
