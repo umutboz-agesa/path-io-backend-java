@@ -14,7 +14,7 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | 0 | Gradle iskelet, common lib, admin dikey dilimi (apps CRUD), Dockerfile + Jenkinsfile | 🟢 Kod + altyapı tamam, deploy hattı bekliyor |
 | 1 | admin mini-service — 51 endpoint | 🟢 **48/51** — kalan 3 uç WS'e bağlı, Faz 4'te |
 | 2 | funnel-worker — eventProcessor (Redis Streams → TimescaleDB) | 🟢 Tamam — canlı event ile parite doğrulandı |
-| 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | — |
+| 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟡 ~%45 — SDK durum makinesi + karar fonksiyonları bitti |
 | 4 | realtime mini-service — WS ağ geçidi + insightEngine | — |
 | 5 | gcl-bridge — Pub/Sub → Redis | — |
 | 6 | Parity & cutover | — |
