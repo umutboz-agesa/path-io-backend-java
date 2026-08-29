@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
 import tr.com.agesa.appinsight.common.error.AppException;
 import tr.com.agesa.appinsight.realtime.gateway.SdkConnectionManager;
+import tr.com.agesa.appinsight.realtime.service.InsightEngine;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -37,13 +38,16 @@ public class SdkInitHandler {
 
     private final JdbcTemplate jdbcTemplate;
     private final SdkConnectionManager connectionManager;
+    private final InsightEngine insightEngine;
     private final ObjectMapper objectMapper;
 
     public SdkInitHandler(JdbcTemplate jdbcTemplate,
                           SdkConnectionManager connectionManager,
+                          InsightEngine insightEngine,
                           ObjectMapper objectMapper) {
         this.jdbcTemplate = jdbcTemplate;
         this.connectionManager = connectionManager;
+        this.insightEngine = insightEngine;
         this.objectMapper = objectMapper;
     }
 
@@ -76,6 +80,14 @@ public class SdkInitHandler {
 
         send(session, Map.of("type", "init_ok", "app_id", appId.toString(), "session_id", sessionId));
         send(session, Map.of("type", "config_update", "config", readJson(String.valueOf(app.get("config")))));
+
+        // Cihaz offline'ken biriken insight'lar — SDK listeyi alıp önbelleğe koyuyor ve
+        // her birini hedef ekranına gelindiğinde gösteriyor.
+        List<Map<String, Object>> pending = insightEngine.collectPendingForDevice(deviceId, appId.toString());
+        if (!pending.isEmpty()) {
+            send(session, Map.of("type", "pending_insights", "insights", pending));
+            log.info("pending_insights gönderildi — device={} adet={}", deviceId, pending.size());
+        }
 
         log.info("sdk_init tamam — device={} app={} platform={}", deviceId, appId, platform);
     }

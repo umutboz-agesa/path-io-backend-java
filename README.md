@@ -15,7 +15,7 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | 1 | admin mini-service — 51 endpoint | 🟢 **48/51** — kalan 3 uç WS'e bağlı, Faz 4'te |
 | 2 | funnel-worker — eventProcessor (Redis Streams → TimescaleDB) | 🟢 Tamam — canlı event ile parite doğrulandı |
 | 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟢 Tamam — gölge diff koşusu ile doğrulandı |
-| 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟡 WS ağ geçidi + el sıkışma bitti, insightEngine kaldı |
+| 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟡 WS ağ geçidi + insightEngine bitti; 3 uç ve live_event kaldı |
 | 5 | gcl-bridge — Pub/Sub → Redis | — |
 | 6 | Parity & cutover | — |
 
