@@ -18,6 +18,7 @@ include 'appinsight-funnel-worker'
 // WS ağ geçidi (SDK + portal) + insight teslimatı. Bağlantı haritası in-memory olduğu için
 // yol haritası §3.4'e göre başlangıçta TEK REPLİKA çalıştırılır.
 include 'appinsight-realtime'
+include 'appinsight-realtime-client'
 
 include 'appinsight-admin:appinsight-admin-client'
 include 'appinsight-admin:appinsight-admin-service'

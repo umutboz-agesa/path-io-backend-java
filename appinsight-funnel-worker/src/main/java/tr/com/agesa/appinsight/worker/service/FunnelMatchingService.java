@@ -3,6 +3,9 @@ package tr.com.agesa.appinsight.worker.service;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import tr.com.agesa.appinsight.realtime.client.RealtimeDispatchClient;
+import tr.com.agesa.appinsight.realtime.client.TriggerContextDto;
+import tr.com.agesa.appinsight.worker.config.WorkerProperties;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,17 +36,23 @@ public class FunnelMatchingService {
     private final StepMatcher stepMatcher;
     private final SdkFunnelMatcher sdkMatcher;
     private final FunnelStateStore stateStore;
+    private final RealtimeDispatchClient dispatchClient;
+    private final WorkerProperties properties;
 
     public FunnelMatchingService(ActiveFunnelCache funnelCache,
                                  CanonicalScreenResolver canonicalResolver,
                                  StepMatcher stepMatcher,
                                  SdkFunnelMatcher sdkMatcher,
-                                 FunnelStateStore stateStore) {
+                                 FunnelStateStore stateStore,
+                                 RealtimeDispatchClient dispatchClient,
+                                 WorkerProperties properties) {
         this.funnelCache = funnelCache;
         this.canonicalResolver = canonicalResolver;
         this.stepMatcher = stepMatcher;
         this.sdkMatcher = sdkMatcher;
         this.stateStore = stateStore;
+        this.dispatchClient = dispatchClient;
+        this.properties = properties;
     }
 
     @SuppressWarnings("unchecked")
@@ -77,9 +86,41 @@ public class FunnelMatchingService {
             if (decision.type() != FunnelDecision.Type.NONE) {
                 decisions.add(decision);
                 decisionLog.info("{}", decision.toDiffLine());
+                dispatch(appId, decision, event);
             }
         }
         return decisions;
+    }
+
+    /**
+     * Tamamlanma ve timeout kararlarını realtime servisine iletir.
+     *
+     * <p><b>Gölge modda dispatch YAPILMAZ.</b> Node aynı eventi işleyip kendi push'unu
+     * gönderiyor; Java da gönderirse cihaz insight'ı İKİ KEZ görür ve teslimat kayıtları
+     * çiftlenir. Gölge modun amacı kararları karşılaştırmak, yan etki üretmek değil.
+     */
+    private void dispatch(UUID appId, FunnelDecision decision, Map<String, String> event) {
+        if (decision.type() != FunnelDecision.Type.FUNNEL_COMPLETED
+                && decision.type() != FunnelDecision.Type.FUNNEL_TIMEOUT) {
+            return;
+        }
+        if (properties.dryRun()) {
+            log.debug("dry-run: dispatch atlandı — {}", decision.toDiffLine());
+            return;
+        }
+
+        try {
+            dispatchClient.dispatch(new TriggerContextDto(
+                    decision.funnelId(), decision.deviceId(), appId.toString(),
+                    decision.ts(), decision.stepsCompleted(), decision.totalSteps(),
+                    decision.type() == FunnelDecision.Type.FUNNEL_TIMEOUT ? "funnel_timeout" : "funnel_completed",
+                    decision.screen(), "sdk", null));
+        } catch (Exception e) {
+            // Realtime erişilemezse funnel durumu zaten temizlendi; insight kaybolur.
+            // Cutover'da Redis Pub/Sub'a geçilince bu tek nokta hatası da kalkacak (§3.4).
+            log.error("Dispatch başarısız — funnel={} device={}: {}",
+                    decision.funnelId(), decision.deviceId(), e.getMessage());
+        }
     }
 
     /**

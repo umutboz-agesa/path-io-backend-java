@@ -16,6 +16,9 @@ management:
         enabled: true
 
 appinsight:
+  realtime:
+    url: ${REALTIME_URL:http://localhost:3011}
+
   worker:
     # GÖLGE MOD varsayılan: ayrı consumer group + yazma yok.
     # Node'un grubu 'event-processors' / tüketicisi 'worker-main' — aynı isimle
@@ -29,3 +32,4 @@ appinsight:
 logging:
   level:
     tr.com.agesa.appinsight: INFO
+

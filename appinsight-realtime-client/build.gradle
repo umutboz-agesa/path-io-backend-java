@@ -1,0 +1,6 @@
+// Realtime servisinin dış arayüzü — funnel-worker bu artifact'ı dependency alır.
+// İş mantığı YOK, yalnız Feign arayüzü ve DTO.
+dependencies {
+    api project(':appinsight-common')
+    api 'org.springframework.cloud:spring-cloud-starter-openfeign'
+}

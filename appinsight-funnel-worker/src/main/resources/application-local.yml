@@ -16,6 +16,10 @@ spring:
       port: 6379
 
 appinsight:
+  # Realtime servisi — funnel tamamlanınca dispatch buraya gider (tek replika, §3.4).
+  realtime:
+    url: http://localhost:3011
+
   timescale:
     jdbc-url: jdbc:postgresql://localhost:5432/insight_platform
     username: insight
@@ -38,3 +42,4 @@ server:
 logging:
   level:
     tr.com.agesa.appinsight: DEBUG
+

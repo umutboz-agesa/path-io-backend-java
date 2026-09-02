@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     implementation project(':appinsight-common')
+    implementation project(':appinsight-realtime-client')
 
     // Worker HTTP servis etmiyor ama actuator'ın /actuator/health ucu OpenShift
     // readiness/liveness probe'ları için gerekli — bu yüzden web starter'ı var.

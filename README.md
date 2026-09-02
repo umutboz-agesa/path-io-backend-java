@@ -15,7 +15,7 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | 1 | admin mini-service — 51 endpoint | 🟢 **48/51** — kalan 3 uç WS'e bağlı, Faz 4'te |
 | 2 | funnel-worker — eventProcessor (Redis Streams → TimescaleDB) | 🟢 Tamam — canlı event ile parite doğrulandı |
 | 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟢 Tamam — gölge diff koşusu ile doğrulandı |
-| 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟡 WS ağ geçidi + insightEngine bitti; 3 uç ve live_event kaldı |
+| 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟡 Zincir uçtan uca çalışıyor; 3 uç + live_event kaldı |
 | 5 | gcl-bridge — Pub/Sub → Redis | — |
 | 6 | Parity & cutover | — |
 
@@ -116,6 +116,34 @@ ve canlı sistem bozulurdu. Cutover'da `consumer-group: event-processors`,
 
 **Eksik:** portal WS'ine `live_event` yayını — realtime mini-service'i (Faz 4) bekliyor.
 Gölge modda zaten yayın yapılmamalı (portal çift kayıt görürdü).
+
+### Faz 4 uçtan uca zincir doğrulaması
+
+Node kapalıyken, yalnız Java servisleriyle tam akış koşuldu:
+
+```
+SDK (ws istemcisi) → realtime :3011 → Redis stream → worker :8090
+   → funnel eşleşti → Feign dispatch → realtime insightEngine → insight_push → SDK
+```
+
+| Ölçüm | Sonuç |
+|---|---|
+| Cihaz `insight_push` aldı mı | ✓ title/body/display/force doğru |
+| `insight_deliveries` | ✓ `delivered`, doğru `funnel_id` |
+| `trigger_ctx` | ✓ `funnel_completed`, `stepsCompleted=2` |
+| `insight_sent` frekans sayacı | ✓ 1 |
+| `funnel_state` | ✓ temizlendi |
+| `funnel_visit_fired` | ✓ yazıldı |
+
+Test verisi temizlendi.
+
+**Dispatch kararı (§3.4):** worker → realtime çağrısı **Feign + tek replika**. Yol haritası
+bilinçli olarak önce bunu öneriyor; doğrulanmamış bir motoru doğrulanmamış bir dağıtım
+katmanıyla birlikte test etmemek için. Parite kanıtlandıktan sonra Redis Pub/Sub fan-out'a
+geçilecek — o zamana kadar realtime replika sayısı **1 olmalı**.
+
+**Gölge modda dispatch YAPILMAZ:** Node aynı eventi işleyip kendi push'unu gönderdiği için
+Java da gönderirse cihaz insight'ı iki kez görür. `dry-run: true` iken dispatch atlanıyor.
 
 ### Faz 3 gölge diff koşusu
 
