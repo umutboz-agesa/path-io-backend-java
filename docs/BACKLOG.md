@@ -4,19 +4,29 @@ Fazlar ilerlerken kenara konan, unutulmaması gereken maddeler.
 
 ---
 
-## Faz 1'den kalanlar — WebSocket bekliyor (Faz 4)
+## ✅ Faz 1'den kalan 3 uç — TAMAMLANDI (Faz 4 ile)
 
-Admin servisinde **48/51** uç yazıldı. Kalan üçü de bağlı SDK'lara doğrudan WS mesajı
-gönderdiği için realtime mini-service'i olmadan yazılamaz.
+`funnels/:id/restart`, `insights/:id/send` ve `data-push` yazıldı; admin servisi **51/51**.
+Üçü de WS gönderimini realtime servisine Feign ile devrediyor. Canlı doğrulandı: bağlı cihaz
+sırasıyla `force_clear_optout`, `insight_push` ve `data_push` aldı.
 
-| # | Uç | Neden bekliyor |
-|---|-----|----------------|
-| 1 | `POST /apps/:appId/funnels/:id/restart` | Redis state/dedup/opt-out anahtarlarını temizler **ve bağlı cihazlara `force_clear_optout` gönderir**. Yalnız Redis kısmını yapmak, cihazlardaki yerel opt-out'ların takılı kalmasına yol açardı — insight bir daha hiç gösterilmezdi. |
-| 2 | `POST /apps/:appId/insights/:id/send` | Operatörün elle push'u; `insightEngine.sendManual` doğrudan WS'e yazıyor. |
-| 3 | `POST /apps/:appId/data-push` | `pushService.sendDataPush` — insight kaydetmeden anlık WS data push. |
+---
 
-Faz 4'te realtime servisi ayağa kalkınca bu üçü admin'den mi çağrılacak (Feign → realtime)
-yoksa realtime'a mı taşınacak, §3.4'teki dispatch kararıyla birlikte netleşecek.
+## Eksik kalan: `filter` hedef tipi
+
+`insightEngine.resolveTargetDevices` Node'da **beş** hedef tipi destekliyor:
+`all`, `platform`, `device`, `devices`, **`filter`**. Java portunda ilk dördü var, `filter` YOK.
+
+`filter` tipi `deviceService.listByFilter` çağırıyor — bağlı olmayan cihazları da kapsayan,
+platform/osVersion/appVersion ön ek eşleşmesine göre DB'den seçim. Java'da `deviceService`'in
+bu fonksiyonu hiç portlanmadı.
+
+**Etkisi:** portal bu tipi kullanan bir hedef gönderirse Java boş liste döndürür ve hiçbir
+cihaza push yapılmaz (Node yapar). Şu an portalde bu tipi üreten bir ekran görülmedi;
+`insights` şemasındaki `target` union'ında da `filter` YOK (yalnız all/platform/device/devices)
+— yani yalnız `sendManual` yolundan gelebilir.
+
+**Yapılacak:** `deviceService.listByFilter` portu + `resolveTargetDevices`'a `filter` dalı.
 
 ---
 
