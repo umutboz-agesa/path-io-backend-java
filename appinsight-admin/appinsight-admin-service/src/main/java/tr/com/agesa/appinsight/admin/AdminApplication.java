@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @SpringBootApplication
-@EnableFeignClients(basePackages = "tr.com.agesa.appinsight.admin.client")
+@EnableFeignClients(basePackages = {"tr.com.agesa.appinsight.admin.client", "tr.com.agesa.appinsight.realtime.client"})
 public class AdminApplication {
 
     public static void main(String[] args) {

@@ -26,6 +26,35 @@ public interface RealtimeDispatchClient {
     @PostMapping("/internal/dispatch")
     DispatchResult dispatch(@RequestBody TriggerContextDto ctx);
 
+    /** Funnel restart sonrası bağlı cihazlara SDK opt-out temizleme mesajı gönderir. */
+    @PostMapping("/internal/force-clear-optout")
+    NotifyResult forceClearOptout(@RequestBody ForceClearOptoutRequest request);
+
+    /** Operatörün elle insight gönderimi. */
+    @PostMapping("/internal/send-manual")
+    SendResult sendManual(@RequestBody SendManualRequest request);
+
+    /** Insight kaydetmeden anlık data push. */
+    @PostMapping("/internal/data-push")
+    SendResult dataPush(@RequestBody DataPushRequest request);
+
     record DispatchResult(int evaluated, int pushed) {
+    }
+
+    record NotifyResult(int notified) {
+    }
+
+    record SendResult(int sent, int failed) {
+    }
+
+    record ForceClearOptoutRequest(String appId, java.util.List<String> insightIds) {
+    }
+
+    record SendManualRequest(String appId, String insightId, java.util.Map<String, Object> target) {
+    }
+
+    record DataPushRequest(String appId, String event,
+                           java.util.Map<String, Object> data,
+                           java.util.Map<String, Object> target) {
     }
 }

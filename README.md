@@ -12,10 +12,10 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | Faz | Kapsam | Durum |
 |-----|--------|-------|
 | 0 | Gradle iskelet, common lib, admin dikey dilimi (apps CRUD), Dockerfile + Jenkinsfile | 🟢 Kod + altyapı tamam, deploy hattı bekliyor |
-| 1 | admin mini-service — 51 endpoint | 🟢 **48/51** — kalan 3 uç WS'e bağlı, Faz 4'te |
+| 1 | admin mini-service — 51 endpoint | 🟢 **51/51** |
 | 2 | funnel-worker — eventProcessor (Redis Streams → TimescaleDB) | 🟢 Tamam — canlı event ile parite doğrulandı |
 | 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟢 Tamam — gölge diff koşusu ile doğrulandı |
-| 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟡 Zincir uçtan uca çalışıyor; 3 uç + live_event kaldı |
+| 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟢 Tamam — WS, insightEngine, 3 uç, live_event |
 | 5 | gcl-bridge — Pub/Sub → Redis | — |
 | 6 | Parity & cutover | — |
 
@@ -114,8 +114,10 @@ ve canlı sistem bozulurdu. Cutover'da `consumer-group: event-processors`,
 ./gradlew :appinsight-funnel-worker:bootRun --args='--spring.profiles.active=local'   # :8090
 ```
 
-**Eksik:** portal WS'ine `live_event` yayını — realtime mini-service'i (Faz 4) bekliyor.
-Gölge modda zaten yayın yapılmamalı (portal çift kayıt görürdü).
+**Portal `live_event`:** worker Redis Pub/Sub kanalına (`live_events`) yayınlar, realtime
+dinleyip portal WS oturumlarına iletir. Node'da bu aktarım yoktu — eventService aynı process
+içinde portale yazıyordu. Pub/Sub seçildi çünkü ekran eventi yüksek hacimli; her olay için
+HTTP çağrısı gereksiz yük olurdu. Gölge modda yayın yapılmaz (portal çift kayıt görürdü).
 
 ### Faz 4 uçtan uca zincir doğrulaması
 

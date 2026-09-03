@@ -36,6 +36,12 @@ appinsight:
   admin:
     url: ${APPINSIGHT_ADMIN_URL:http://localhost:8080}
 
+  # WS push işlemleri (restart bildirimi, elle gönderim, data-push) realtime'a devrediliyor.
+  # Varsayılan burada tanımlı olmalı: aksi hâlde profilsiz koşan testlerde Feign URL
+  # yer tutucusu çözülemiyor ve uygulama bağlamı hiç ayağa kalkmıyor.
+  realtime:
+    url: ${REALTIME_URL:http://localhost:3011}
+
 logging:
   level:
     tr.com.agesa.appinsight: INFO

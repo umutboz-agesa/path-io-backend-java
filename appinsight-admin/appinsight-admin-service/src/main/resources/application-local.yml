@@ -17,6 +17,10 @@ spring:
 
 # TimescaleDB — ayrı havuz. Node'daki TIMESCALE_URL ile aynı hedef (aynı DB, ayrı pool).
 appinsight:
+  # Realtime servisi — WS push işlemleri buraya devrediliyor.
+  realtime:
+    url: http://localhost:3011
+
   timescale:
     jdbc-url: jdbc:postgresql://localhost:5432/insight_platform
     username: insight
@@ -38,3 +42,4 @@ logging:
   level:
     tr.com.agesa.appinsight: DEBUG
     org.hibernate.SQL: DEBUG
+

@@ -16,9 +16,12 @@ import tr.com.agesa.appinsight.admin.client.dto.FunnelDefinitionDto;
 import tr.com.agesa.appinsight.admin.client.dto.FunnelDto;
 import tr.com.agesa.appinsight.admin.client.dto.FunnelHistoryResponse;
 import tr.com.agesa.appinsight.admin.client.dto.FunnelRequest;
+import tr.com.agesa.appinsight.admin.service.FunnelRestartService;
 import tr.com.agesa.appinsight.admin.service.FunnelService;
+import tr.com.agesa.appinsight.realtime.client.RealtimeDispatchClient;
 import tr.com.agesa.appinsight.common.error.AppException;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,10 +29,9 @@ import java.util.UUID;
 /**
  * {@code /api/v1/apps/:appId/funnels} — Node'daki {@code funnelRoutes} karşılığı.
  *
- * <p><b>Eksik uç:</b> {@code POST /funnels/:id/restart} henüz yok — Redis temizliğinin yanında
- * bağlı SDK'lara {@code force_clear_optout} WS mesajı gönderiyor ve WS ağ geçidi Faz 4'te
- * gelecek. Yarım uygulamak (Redis temizle, cihazlara haber verme) opt-out'ların cihazlarda
- * takılı kalmasına yol açardı.
+ * <p>{@code restart} ucu Redis temizliğini burada yapar, cihaz bildirimini realtime
+ * servisine devreder. İkisi birlikte olmalı: yalnız Redis temizlenip cihazlara haber
+ * verilmezse SDK'daki yerel opt-out'lar takılı kalır ve insight bir daha gösterilmez.
  *
  * <p><b>Kontrat tuhaflığı:</b> liste yanıtı {@link FunnelDefinitionDto}, create/update yanıtı
  * {@link FunnelDto} — aynı alanlar, farklı SIRA.
@@ -39,9 +41,43 @@ import java.util.UUID;
 public class FunnelController {
 
     private final FunnelService funnelService;
+    private final FunnelRestartService restartService;
+    private final RealtimeDispatchClient realtimeClient;
 
-    public FunnelController(FunnelService funnelService) {
+    public FunnelController(FunnelService funnelService,
+                            FunnelRestartService restartService,
+                            RealtimeDispatchClient realtimeClient) {
         this.funnelService = funnelService;
+        this.restartService = restartService;
+        this.realtimeClient = realtimeClient;
+    }
+
+    /**
+     * Funnel'ı sıfırlar: Redis durum/dedup/opt-out anahtarları ve teslimat geçmişi silinir,
+     * ardından bağlı cihazlara {@code force_clear_optout} gönderilir.
+     *
+     * <p>Yanıt {@code {success, notified}} — {@code notified} o an bağlı cihaz sayısıdır.
+     */
+    @PostMapping("/apps/{appId}/funnels/{id}/restart")
+    public Map<String, Object> restart(@PathVariable UUID appId, @PathVariable UUID id) {
+        List<String> insightIds = restartService.restart(appId, id);
+
+        int notified = 0;
+        if (!insightIds.isEmpty()) {
+            try {
+                notified = realtimeClient.forceClearOptout(
+                        new RealtimeDispatchClient.ForceClearOptoutRequest(appId.toString(), insightIds)).notified();
+            } catch (Exception e) {
+                // Node'da da bu gönderim non-fatal: Redis temizliği yapıldı, cihaz bildirimi
+                // başarısız olsa bile 200 dönülüyor.
+                notified = 0;
+            }
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("success", true);
+        body.put("notified", notified);
+        return body;
     }
 
     @GetMapping("/apps/{appId}/funnels")

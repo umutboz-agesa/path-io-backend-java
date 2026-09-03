@@ -10,21 +10,21 @@ import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
 /**
  * {@code services/eventService.ts → process()} karşılığı: bir ekran eventini kalıcılaştırır.
  *
- * <p>Node'da dört iş yapılıyor; üçü burada:
+ * <p>Node'daki dört işin dördü de burada:
  * <ol>
  *   <li>{@code screen_events} hypertable'ına INSERT (TimescaleDB)</li>
  *   <li>{@code screens} upsert — {@code event_count} artır, {@code last_seen_at} güncelle,
  *       kanonik ad cache'ini düşür</li>
  *   <li>{@code devices.last_seen} güncelle</li>
- *   <li><b>EKSİK:</b> portal WS'ine {@code live_event} yayını — realtime mini-service'i
- *       (Faz 4) bekliyor. Portal'ın canlı akışı bu yüzden yalnız Node worker'ı yazarken
- *       beslenir; gölge modda zaten yayın YAPILMAMALIDIR (çift kayıt olurdu).</li>
+ *   <li>portal WS'ine {@code live_event} — Redis Pub/Sub üzerinden realtime servisine
+ *       aktarılıyor (aşağıya bak)</li>
  * </ol>
  */
 @Service
@@ -34,6 +34,8 @@ public class EventIngestService {
 
     /** Node: {@code screen_canonical:{appId}:{name}:{platform}} — funnelMatcher okuyor. */
     private static final String CANONICAL_CACHE_KEY = "screen_canonical:%s:%s:%s";
+    /** Portal canlı akış kanalı — realtime servisi dinliyor. */
+    public static final String LIVE_EVENT_CHANNEL = "live_events";
 
     private final JdbcTemplate timescaleJdbc;
     private final JdbcTemplate postgresJdbc;
@@ -76,6 +78,42 @@ public class EventIngestService {
         insertScreenEvent(event);
         upsertScreen(event);
         updateDeviceLastSeen(event);
+        publishLiveEvent(event);
+    }
+
+    /**
+     * Portal canlı akışı. Node'da bu doğrudan {@code portalConnManager.broadcastLiveEvent()}
+     * çağrısıydı — aynı process içindeydi. Mini-service'e bölününce WS oturumları realtime
+     * servisinde kaldığı için olay <b>Redis Pub/Sub</b> üzerinden aktarılıyor.
+     *
+     * <p>Pub/Sub seçildi çünkü ekran eventi yüksek hacimli: her event için HTTP çağrısı
+     * yapmak gereksiz yük olurdu. Ayrıca bu, §3.4'ün cutover sonrası insight dispatch için
+     * öngördüğü fan-out mekanizmasının da prototipi.
+     *
+     * <p>Gölge modda buraya HİÇ gelinmez ({@code process} dry-run'da erken dönüyor) — yoksa
+     * portal her olayı iki kez görürdü.
+     */
+    private void publishLiveEvent(ScreenEvent e) {
+        Map<String, Object> device = new LinkedHashMap<>();
+        device.put("id", e.deviceId());
+        device.put("platform", e.platform() == null ? "" : e.platform());
+        device.put("os_version", "");
+        device.put("app_version", "");
+        device.put("model", "");
+
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("type", "live_event");
+        message.put("app_id", e.appId().toString());
+        message.put("device", device);
+        message.put("screen", e.screenName());
+        message.put("event_type", e.eventType());
+        message.put("ts", e.ts().toEpochMilli());
+
+        try {
+            redis.convertAndSend(LIVE_EVENT_CHANNEL, objectMapper.writeValueAsString(message));
+        } catch (Exception ex) {
+            log.warn("live_event yayınlanamadı: {}", ex.getMessage());
+        }
     }
 
     private void insertScreenEvent(ScreenEvent e) {
