@@ -20,5 +20,8 @@ include 'appinsight-funnel-worker'
 include 'appinsight-realtime'
 include 'appinsight-realtime-client'
 
+// Google Cloud Pub/Sub → Redis ext_events köprüsü.
+include 'appinsight-gcl-bridge'
+
 include 'appinsight-admin:appinsight-admin-client'
 include 'appinsight-admin:appinsight-admin-service'

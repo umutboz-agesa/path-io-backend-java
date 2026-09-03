@@ -2,6 +2,7 @@ package tr.com.agesa.appinsight.worker.service;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tr.com.agesa.appinsight.common.filter.FilterEvaluator;
 
 import java.util.LinkedHashMap;
 import java.util.List;

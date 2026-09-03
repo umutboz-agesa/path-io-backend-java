@@ -1,6 +1,4 @@
-package tr.com.agesa.appinsight.worker.service;
-
-import org.springframework.stereotype.Component;
+package tr.com.agesa.appinsight.common.filter;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -25,7 +23,11 @@ import java.util.regex.Pattern;
  *       değil <b>sürüm</b> karşılaştırması yapar: "3.10.0" &gt; "3.9.0" doğru sonuç verir.</li>
  * </ul>
  */
-@Component
+/*
+ * NOT: Bu sınıf @Component DEĞİL. appinsight-common bilinçli olarak Spring'e bağımlı
+ * tutulmuyor; kullanan servisler kendi @Bean tanımıyla kaydediyor (funnel-worker ve
+ * gcl-bridge). Sınıf durumsuz olduğu için tek örnek paylaşılabilir.
+ */
 public class FilterEvaluator {
 
     private static final Pattern TOKEN = Pattern.compile(

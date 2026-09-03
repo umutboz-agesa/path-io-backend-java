@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tr.com.agesa.appinsight.common.filter.FilterEvaluator;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

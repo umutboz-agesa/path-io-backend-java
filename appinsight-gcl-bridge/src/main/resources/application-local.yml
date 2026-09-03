@@ -1,0 +1,25 @@
+# Node platformunun docker-compose'u ile aynı Postgres/Redis.
+#
+# DİKKAT: Node'un gclBridge'i de aynı Pub/Sub aboneliğini dinliyorsa mesajlar İKİSİ ARASINDA
+# PAYLAŞILIR (Pub/Sub'da aynı subscription'a bağlanan tüketiciler yükü böler) — Redis
+# consumer group'larından farklı olarak burada "ayrı grup" seçeneği yok. Paralel dönemde
+# ya Node'un köprüsü kapatılmalı ya da Java için AYRI bir subscription açılmalıdır.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/insight_platform
+    username: insight
+    password: password
+    hikari:
+      maximum-pool-size: 5
+      pool-name: appinsight-gcl-pool
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+server:
+  port: 8095
+
+logging:
+  level:
+    tr.com.agesa.appinsight: DEBUG

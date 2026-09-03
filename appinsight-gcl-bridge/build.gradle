@@ -1,0 +1,17 @@
+plugins {
+    id 'org.springframework.boot'
+}
+
+dependencies {
+    implementation project(':appinsight-common')
+
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    implementation platform('com.google.cloud:libraries-bom:26.44.0')
+    implementation 'com.google.cloud:google-cloud-pubsub'
+
+    runtimeOnly 'org.postgresql:postgresql'
+}

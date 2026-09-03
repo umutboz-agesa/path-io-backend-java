@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: appinsight-gcl-bridge
+
+server:
+  port: ${SERVER_PORT:8095}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    tr.com.agesa.appinsight: INFO

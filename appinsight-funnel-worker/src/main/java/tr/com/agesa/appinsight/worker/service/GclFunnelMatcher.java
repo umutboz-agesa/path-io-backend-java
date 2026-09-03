@@ -1,5 +1,7 @@
 package tr.com.agesa.appinsight.worker.service;
 
+import tr.com.agesa.appinsight.common.filter.FilterEvaluator;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;

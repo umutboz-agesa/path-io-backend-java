@@ -1,6 +1,7 @@
 package tr.com.agesa.appinsight.worker.service;
 
 import org.springframework.stereotype.Component;
+import tr.com.agesa.appinsight.common.filter.FilterEvaluator;
 
 import java.util.List;
 import java.util.Map;

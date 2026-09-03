@@ -16,7 +16,7 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | 2 | funnel-worker — eventProcessor (Redis Streams → TimescaleDB) | 🟢 Tamam — canlı event ile parite doğrulandı |
 | 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟢 Tamam — gölge diff koşusu ile doğrulandı |
 | 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟢 Tamam — WS, insightEngine, 3 uç, live_event |
-| 5 | gcl-bridge — Pub/Sub → Redis | — |
+| 5 | gcl-bridge — Pub/Sub → Redis | 🟢 Tamam — abonelik canlıda doğrulandı |
 | 6 | Parity & cutover | — |
 
 ### Faz 0 — madde madde
@@ -92,7 +92,9 @@ path-io-backend-java/
 │   ├── appinsight-admin-client/          Feign arayüzü + DTO'lar (başka servisler dependency alır)
 │   └── appinsight-admin-service/         controller → service → repository + Dockerfile + Jenkinsfile
 ├── appinsight-funnel-worker/             Redis Streams tüketicisi + ingest + filtre motoru
-└── appinsight-realtime/                  WS ağ geçidi (SDK + portal) + bağlantı haritası
+├── appinsight-realtime/                  WS ağ geçidi (SDK + portal) + bağlantı haritası
+├── appinsight-realtime-client/           realtime'ın Feign arayüzü (worker ve admin kullanır)
+└── appinsight-gcl-bridge/                Google Pub/Sub → Redis ext_events köprüsü
 ```
 
 ### Worker gölge (shadow) modu
@@ -118,6 +120,17 @@ ve canlı sistem bozulurdu. Cutover'da `consumer-group: event-processors`,
 dinleyip portal WS oturumlarına iletir. Node'da bu aktarım yoktu — eventService aynı process
 içinde portale yazıyordu. Pub/Sub seçildi çünkü ekran eventi yüksek hacimli; her olay için
 HTTP çağrısı gereksiz yük olurdu. Gölge modda yayın yapılmaz (portal çift kayıt görürdü).
+
+### gcl-bridge — paralel çalıştırma uyarısı
+
+Redis consumer group'larından **farklı** bir durum: Pub/Sub'da aynı subscription'a bağlanan
+tüketiciler mesajları **paylaşır**, "ayrı grup" seçeneği yoktur. Node'un köprüsü ve Java
+köprüsü aynı anda çalışırsa her mesaj yalnız birine gider — gölge karşılaştırma yapılamaz,
+üstelik Node'un akışı yarıya iner.
+
+Bu yüzden paralel dönemde ya Node'un köprüsü kapatılmalı ya da Java için **ayrı bir
+subscription** açılmalıdır. Yerel doğrulamada Java köprüsü çalıştırılıp abonelik kurulduğu
+görüldükten sonra kapatıldı.
 
 ### Faz 4 uçtan uca zincir doğrulaması
 
