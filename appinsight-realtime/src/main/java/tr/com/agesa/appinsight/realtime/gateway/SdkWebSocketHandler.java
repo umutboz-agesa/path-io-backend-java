@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
@@ -28,15 +29,29 @@ public class SdkWebSocketHandler extends TextWebSocketHandler {
     private final SdkConnectionManager connectionManager;
     private final SdkInitHandler initHandler;
     private final SdkMessageHandler messageHandler;
+    private final WebSocketHeartbeat heartbeat;
 
     public SdkWebSocketHandler(ObjectMapper objectMapper,
                                SdkConnectionManager connectionManager,
                                SdkInitHandler initHandler,
-                               SdkMessageHandler messageHandler) {
+                               SdkMessageHandler messageHandler,
+                               WebSocketHeartbeat heartbeat) {
         this.objectMapper = objectMapper;
         this.connectionManager = connectionManager;
         this.initHandler = initHandler;
         this.messageHandler = messageHandler;
+        this.heartbeat = heartbeat;
+    }
+
+    @Override
+    public void afterConnectionEstablished(WebSocketSession session) {
+        heartbeat.register(session);
+    }
+
+    /** Node: {@code ws.on('pong', ...)} — bağlantının canlı olduğunun tek kanıtı. */
+    @Override
+    protected void handlePongMessage(WebSocketSession session, PongMessage message) {
+        heartbeat.onPong(session);
     }
 
     @Override
@@ -67,6 +82,7 @@ public class SdkWebSocketHandler extends TextWebSocketHandler {
 
     @Override
     public void afterConnectionClosed(WebSocketSession session, CloseStatus status) {
+        heartbeat.unregister(session);
         SdkConnectionManager.SdkConnection connection = connectionManager.findBySession(session);
         if (connection != null) {
             messageHandler.endSession(connection.sessionId());

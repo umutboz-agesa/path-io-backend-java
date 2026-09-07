@@ -128,6 +128,11 @@ public class SdkConnectionManager {
         return sent;
     }
 
+    /** Heartbeat taraması için — tüm bağlı cihazların anlık kopyası. */
+    public List<String> allDeviceIds() {
+        return new ArrayList<>(connections.keySet());
+    }
+
     public Map<String, Integer> stats() {
         return Map.of("totalConnections", connections.size(), "connectedApps", appIndex.size());
     }

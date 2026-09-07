@@ -129,6 +129,29 @@ gereği **uygulanmadı**.
 
 ---
 
+## ✅ Dayanıklılık boşlukları — KAPATILDI
+
+Endpoint paritesinin yakalayamadığı, yalnız uzun süre çalışınca ortaya çıkan dört boşluk
+tamamlandı ve canlıda doğrulandı:
+
+| # | İş | Doğrulama |
+|---|-----|-----------|
+| 1 | **WS heartbeat** — 30 sn'de bir ping, yanıtsız bağlantıyı kapat | ws istemcisi 30 sn arayla 3 ping aldı, bağlantı açık kaldı |
+| 2 | **Zombie consumer temizliği** — açılışta pending devral + eski tüketiciyi sil | Sahte tüketici oluşturuldu, yeniden başlatmada silindi |
+| 3 | **Açılışta `funnel_visit_fired` temizliği** — tek adımlı screen_visit funnel'ları için | Kod yolu derlendi; temizlenecek anahtar yoktu |
+| 4 | **Süresi dolmuş funnel'ları pasifleştirme** | İzole app ile: gölge modda pasifleştirmedi (doğru), canlı modda pasifleştirdi |
+
+Heartbeat neden önemli: ölü bağlantılar bağlantı haritasında birikince `connectedDeviceIds`
+onları da sayıyor ve `data-push` / elle gönderim uçlarının döndüğü `sent` değeri şişiyordu.
+
+Zombie temizliği neden önemli: Redis tüketici kaydını süreç ölünce silmiyor; ölü tüketicide
+kalan pending mesajlar kimseye teslim edilmiyor.
+
+> Yol üstünde: Spring Data Redis'te sayı parametresiz `pending(key, consumer)` çağrısı
+> "Count must not be negative" ile patlıyor — sınır açıkça verilmeli.
+
+---
+
 ## 🔴 Node worker'ları sessizce duruyor — İKİNCİ KEZ görüldü
 
 **Belirti yok.** API sağlıklı yanıt veriyor, gclBridge log yazıyor, süreç ayakta — ama Redis

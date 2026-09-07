@@ -8,11 +8,17 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.RedisSystemException;
-import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.ReadOffset;
 import org.springframework.data.redis.connection.stream.StreamOffset;
+import org.springframework.data.domain.Range;
+import org.springframework.data.redis.connection.RedisStreamCommands.XClaimOptions;
+import org.springframework.data.redis.connection.stream.PendingMessage;
+import org.springframework.data.redis.connection.stream.PendingMessages;
+import org.springframework.data.redis.connection.stream.RecordId;
+import org.springframework.data.redis.connection.stream.StreamInfo;
 import org.springframework.data.redis.connection.stream.StreamReadOptions;
+import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tr.com.agesa.appinsight.common.redis.RedisKeys;
@@ -42,6 +48,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class EventStreamConsumer {
 
     private static final Logger log = LoggerFactory.getLogger(EventStreamConsumer.class);
+
+    /** Zombie tüketiciden tek seferde devralınacak azami pending mesaj sayısı. */
+    private static final long MAX_CLAIM_PER_CONSUMER = 1000L;
 
     private final StringRedisTemplate redis;
     private final EventIngestService ingestService;
@@ -89,7 +98,7 @@ public class EventStreamConsumer {
         }
     }
 
-    /** Grup yoksa oluşturur. MKSTREAM: stream henüz yoksa birlikte yaratılır. */
+    /** Grup yoksa oluşturur, ardından zombie tüketicileri temizler. */
     private void ensureGroup(String appId) {
         String key = RedisKeys.events(appId);
         try {
@@ -102,6 +111,54 @@ public class EventStreamConsumer {
             if (!rootMessageContains(e, "BUSYGROUP")) {
                 log.warn("Consumer group oluşturulamadı: {} ({})", key, rootMessage(e));
             }
+        }
+        cleanupStaleConsumers(key);
+    }
+
+    /**
+     * Gruptaki eski tüketici kayıtlarını temizler ({@code eventProcessor.ts} açılış adımı).
+     *
+     * <h2>Neden gerekli</h2>
+     * Redis, bir tüketici kaydını süreç ölünce SİLMEZ. Ölü tüketicinin üzerinde kalan pending
+     * mesajlar kimseye teslim edilmez — sonsuza kadar askıda kalır. Bu yüzden açılışta:
+     * <ol>
+     *   <li>Başka tüketicilerin pending mesajları bize devredilir (claim)</li>
+     *   <li>O tüketici kaydı gruptan silinir</li>
+     * </ol>
+     *
+     * <p>Node'da bu adım, PID bazlı tüketici isimlerinin bıraktığı zombie birikimi yüzünden
+     * eklenmişti. İsimler artık sabit ama yeniden başlatmalar arasında hâlâ gerekli.
+     *
+     * <p>Hata durumunda akış DEVAM eder — temizlik kritik değil, tüketmek kritik.
+     */
+    private void cleanupStaleConsumers(String key) {
+        try {
+            StreamInfo.XInfoConsumers consumers =
+                    redis.opsForStream().consumers(key, properties.consumerGroup());
+
+            for (StreamInfo.XInfoConsumer consumer : consumers) {
+                String name = consumer.consumerName();
+                if (properties.consumerName().equals(name)) {
+                    continue;
+                }
+
+                // Sayı parametresiz pending() çağrısı "Count must not be negative" ile patlıyor —
+                // sınır açıkça verilmeli.
+                PendingMessages pending = redis.opsForStream()
+                        .pending(key, Consumer.from(properties.consumerGroup(), name),
+                                Range.unbounded(), MAX_CLAIM_PER_CONSUMER);
+                if (pending != null && !pending.isEmpty()) {
+                    RecordId[] ids = pending.stream().map(PendingMessage::getId).toArray(RecordId[]::new);
+                    redis.opsForStream().claim(key, properties.consumerGroup(), properties.consumerName(),
+                            XClaimOptions.minIdleMs(1L).ids(ids));
+                    log.info("Zombie tüketiciden {} pending mesaj devralındı: {}", ids.length, name);
+                }
+
+                redis.opsForStream().deleteConsumer(key, Consumer.from(properties.consumerGroup(), name));
+                log.info("Zombie tüketici silindi: {} / {}", key, name);
+            }
+        } catch (Exception e) {
+            log.warn("Zombie tüketici temizliği başarısız (kritik değil): {}", e.getMessage());
         }
     }
 
