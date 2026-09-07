@@ -289,9 +289,43 @@ public class InsightEngine {
                     .toList();
             case "device" -> List.of(String.valueOf(target.get("device_id")));
             case "devices" -> stringList(target.get("device_ids"));
+            // "filter" TEK İSTİSNA: bağlı olma şartı yok, DB'den seçiyor. Diğer tipler yalnız
+            // o an açık WS bağlantısı olan cihazları döndürüyor.
+            case "filter" -> devicesByFilter(appId, asMap(target.get("filter")));
             // "all" → yalnız BAĞLI cihazlar (tüm kayıtlı cihazlar değil)
             default -> connectionManager.connectedDeviceIds(appId);
         };
+    }
+
+
+    /**
+     * {@code deviceService.listByFilter} karşılığı — {@code filter} hedef tipi için.
+     *
+     * <p>Node tüm cihazları çekip bellekte süzüyor; burada da aynı yaklaşım korunuyor çünkü
+     * sürüm eşleşmesi SQL {@code LIKE} ile birebir aynı davranmıyor: {@code *} karakteri
+     * kırpılıp <b>ön ek</b> araması yapılıyor ({@code "18.*"} → {@code "18."} ile başlayanlar).
+     * Filtre alanı boşsa o kriter uygulanmaz.
+     */
+    private List<String> devicesByFilter(String appId, Map<String, Object> filter) {
+        List<Map<String, String>> devices = jdbcTemplate.query("""
+                SELECT device_id, platform, os_version, app_version FROM devices WHERE app_id = ?::uuid
+                """, (rs, i) -> Map.of(
+                        "deviceId", nullToEmpty(rs.getString("device_id")),
+                        "platform", nullToEmpty(rs.getString("platform")),
+                        "osVersion", nullToEmpty(rs.getString("os_version")),
+                        "appVersion", nullToEmpty(rs.getString("app_version"))),
+                appId);
+
+        String platform = str(filter.get("platform"));
+        String osVersion = str(filter.get("osVersion"));
+        String appVersion = str(filter.get("appVersion"));
+
+        return devices.stream()
+                .filter(d -> platform == null || platform.isEmpty() || platform.equals(d.get("platform")))
+                .filter(d -> prefixMatches(osVersion, d.get("osVersion")))
+                .filter(d -> prefixMatches(appVersion, d.get("appVersion")))
+                .map(d -> d.get("deviceId"))
+                .toList();
     }
 
     // ── Frekans ─────────────────────────────────────────────────────────────

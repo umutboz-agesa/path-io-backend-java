@@ -17,7 +17,7 @@ Yol haritası: `PathIO_Java_Donusum_Yol_Haritasi.docx` (ana repo kökü).
 | 3 | funnel-worker — funnelMatcher (550 satır durum makinesi) | 🟢 Tamam — gölge diff koşusu ile doğrulandı |
 | 4 | realtime mini-service — WS ağ geçidi + insightEngine | 🟢 Tamam — WS, insightEngine, 3 uç, live_event |
 | 5 | gcl-bridge — Pub/Sub → Redis | 🟢 Tamam — abonelik canlıda doğrulandı |
-| 6 | Parity & cutover | — |
+| 6 | Parity & cutover | 🟡 Parite scripti + cutover runbook hazır; kademeli devir bekliyor |
 
 ### Faz 0 — madde madde
 
@@ -197,6 +197,23 @@ Her mini-service `client` + `service` alt projesinden oluşur. `client` yalnızc
 arayüz ve DTO içerir; iş mantığı ve repository barındırmaz.
 
 ---
+
+## Parite doğrulama
+
+```bash
+./scripts/parity/compare-endpoints.sh <appId>          # varsayılan :3000 ↔ :8080
+./scripts/parity/compare-endpoints.sh <appId> <node> <java>
+```
+
+İki sunucuya aynı isteği atar, yanıtları **bayt bayt** karşılaştırır; fark varsa JSON'ları
+biçimlendirip diff'ler. 22 kontrol: apps CRUD, ekranlar, şablonlar, deeplink, cihazlar,
+oturumlar, aktivite, funnel, insight, entegrasyon, gcl, member ve hata yolları.
+
+> İki sunucu **aynı veritabanına** bağlı olmalı; farklı DB'ye bakarlarsa karşılaştırma
+> anlamsızdır.
+
+Geçiş planı: **`docs/CUTOVER.md`** — bileşen bazında sıra, her adımın geri alma yolu ve
+izlenecek metrikler.
 
 ## Çalıştırma
 
