@@ -129,6 +129,44 @@ gereği **uygulanmadı**.
 
 ---
 
+## 🔴 Node worker'ları sessizce duruyor — İKİNCİ KEZ görüldü
+
+**Belirti yok.** API sağlıklı yanıt veriyor, gclBridge log yazıyor, süreç ayakta — ama Redis
+Streams tüketicileri okumayı bırakmış oluyor.
+
+| Olay | Süre | Nasıl fark edildi |
+|------|------|-------------------|
+| 1. (Faz 2) | ~12 saat | `event-processors` grubunda 167 mesaj birikmişti |
+| 2. (Faz 6) | **~2,9 gün** | `shadow-monitor.sh` ilk gerçek koşusunda yakaladı |
+
+İkinci olayda kesin kanıt — tüketicilerin boşta kalma süresi:
+
+```
+event-processors        (Node)  idle 247.424.839 ms  ≈ 2,9 gün
+funnel-matchers         (Node)  idle 247.423.786 ms  ≈ 2,9 gün
+event-processors-shadow (Java)  idle 1.009 ms
+```
+
+Java aynı stream'i sorunsuz tüketiyordu; yani Redis, ağ ya da veri tarafında sorun yok.
+Log'da hiçbir hata yok (`Event processor loop error` sayısı 0), worker'lar açılışta düzgün
+başlamış (`Event processor started` + 5 appId).
+
+**Etkisi:** o süre boyunca ekran eventleri TimescaleDB'ye yazılmaz, funnel'lar eşleşmez,
+insight'lar tetiklenmez. Portal ve API normal görünmeye devam eder.
+
+**Geçici çözüm:** platform yeniden başlatma tüketicileri canlandırıyor (iki olayda da işe yaradı).
+
+**Kalıcı çözüm için gerekenler:**
+1. Consumer group `lag` ve tüketici `idle` süresine alarm (`shadow-monitor.sh` bunları basıyor)
+2. Kök neden araştırması — `XREADGROUP BLOCK` döngüsünün neden sessizce durduğu. Şüpheliler:
+   ioredis bağlantısının sessizce kopması (hata fırlatmadan), `while(true)` döngüsünün
+   yakalanmamış bir promise reddi ile sonlanması.
+
+> Bu bulgu Java dönüşümünden bağımsız — **bugün canlıda olan** bir sorun. Java tarafı yalnızca
+> karşılaştırma imkânı verdiği için görünür oldu.
+
+---
+
 ## Teknik borç / riskler
 
 | # | Konu | Risk | Karar |

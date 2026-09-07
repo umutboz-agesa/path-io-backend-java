@@ -212,6 +212,22 @@ oturumlar, aktivite, funnel, insight, entegrasyon, gcl, member ve hata yolları.
 > İki sunucu **aynı veritabanına** bağlı olmalı; farklı DB'ye bakarlarsa karşılaştırma
 > anlamsızdır.
 
+Sürekli izleme:
+
+```bash
+./scripts/parity/shadow-monitor.sh              # tek seferlik
+./scripts/parity/shadow-monitor.sh --watch 60   # 60 sn'de bir
+./scripts/parity/shadow-monitor.sh --watch 60 --rest
+```
+
+Dört şeyi karşılaştırır: consumer group gecikmesi, `funnel_state` (asıl karar sinyali),
+`funnel_visit_fired` dedup anahtarları ve teslimat sayısı. Gölge taraf `shadow:` ön ekli
+anahtarlar kullandığı için ön ek kırpılıp iki taraf doğrudan diff'lenir. Fark bulursa
+çıkış kodu 1.
+
+> İlk gerçek koşusunda Node'un worker'larının ~2,9 gündür sessizce durduğunu yakaladı
+> (bkz. `docs/BACKLOG.md`).
+
 Geçiş planı: **`docs/CUTOVER.md`** — bileşen bazında sıra, her adımın geri alma yolu ve
 izlenecek metrikler.
 
