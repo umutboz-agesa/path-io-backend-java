@@ -236,6 +236,25 @@ Değişkenler: `DB_HOST/PORT/NAME/USER/PASSWORD`, `REDIS_HOST/PORT/PASSWORD`,
 OpenShift/Kubernetes'te aynı değişkenler ConfigMap + Secret'tan verilir; script yerine
 Deployment `env:` bloğu kullanılır. Dosya değişikliği gerekmez.
 
+### Aynı Redis'i paylaşan ikinci örnek
+
+Yerelde `local` ve `dev` örneklerini yan yana çalıştırmak mümkün, ama iki ayar zorunlu:
+
+| Ayar | Neden |
+|---|---|
+| Farklı portlar | `ADMIN_PORT`/`REALTIME_PORT`/`WORKER_PORT` çakışmasın |
+| **Farklı consumer group + tüketici adı** | Aynı kalırsa Redis ikisini **tek tüketici** sayar ve mesajları BÖLÜŞÜRLER — her örnek olayların yalnız bir kısmını görür |
+
+```bash
+APPINSIGHT_WORKER_CONSUMER_GROUP=event-processors-dev
+APPINSIGHT_WORKER_CONSUMER_NAME=worker-dev
+```
+
+Ayrı Redis kullanan gerçek ortamlarda (dev/test/prod sunucuları) bu gerekmez.
+
+`durum.sh` grupları Redis'ten dinamik keşfeder, sabit listeden değil — ortam başına
+açılan gruplar da görünür.
+
 ### app-id keşfi
 
 Worker dinleyeceği app listesini `appinsight.worker.app-ids`'ten alır. **Boşsa DB'den

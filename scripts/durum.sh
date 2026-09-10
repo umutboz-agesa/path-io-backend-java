@@ -81,26 +81,31 @@ if [ -z "$key" ]; then
   echo "  (events akışı yok)"
 else
   printf "  ${DIM}örnek akış: %s${RST}\n" "$key"
-  for grp in event-processors funnel-matchers event-processors-shadow; do
-    out=$(docker exec insight_redis redis-cli XINFO CONSUMERS "$key" "$grp" 2>/dev/null | paste - - - - - - - -)
-    if [ -z "$out" ]; then
-      printf "    %-26s ${DIM}grup yok${RST}\n" "$grp"; continue
-    fi
-    echo "$out" | while read -r _ cname _ pend _ idle _ _; do
-      case "$grp" in
-        *-shadow) tag="${DIM}Java · gölge (yazmıyor)${RST}" ;;
-        *)        tag="${YLW}canlı yazıyor${RST}" ;;
-      esac
-      if [ "${idle:-999999}" -lt 30000 ] 2>/dev/null; then
-        printf "    %-26s ${GRN}● CANLI${RST}  %-14s idle=%-9s pending=%-3s %b\n" "$grp" "$cname" "$idle" "$pend" "$tag"
-      else
-        printf "    %-26s ${RED}○ DURMUŞ${RST} %-14s idle=%-9s pending=%-3s %b\n" "$grp" "$cname" "$idle" "$pend" "$tag"
-      fi
-    done
+  # Grupları SABİT listeden değil, Redis'ten keşfet: ortam başına ayrı grup
+  # açılabiliyor (event-processors-dev gibi), sabit liste onları kaçırır.
+  groups=$(docker exec insight_redis redis-cli --no-raw XINFO GROUPS "$key" 2>/dev/null \
+           | grep -A1 '"name"' | grep -v '"name"' | grep -v '^--' \
+           | sed 's/.*"\(.*\)"/\1/')
+  if [ -z "$groups" ]; then
+    echo "    (grup yok)"
+  fi
+  for grp in $groups; do
+    case "$grp" in
+      *-shadow|*-dev|*-test) tag="${DIM}Java · gölge (yazmıyor)${RST}" ;;
+      *)                     tag="${YLW}canlı yazıyor${RST}" ;;
+    esac
+    docker exec insight_redis redis-cli XINFO CONSUMERS "$key" "$grp" 2>/dev/null \
+      | paste - - - - - - - - \
+      | while read -r _ cname _ pend _ idle _ _; do
+          if [ "${idle:-999999}" -lt 30000 ] 2>/dev/null; then
+            printf "    %-26s ${GRN}● CANLI${RST}  %-14s idle=%-9s pending=%-3s %b\n" "$grp" "$cname" "$idle" "$pend" "$tag"
+          else
+            printf "    %-26s ${RED}○ DURMUŞ${RST} %-14s idle=%-9s pending=%-3s %b\n" "$grp" "$cname" "$idle" "$pend" "$tag"
+          fi
+        done
   done
 fi
 
-echo ""
 echo "═══ JAVA WORKER MODU ═══"
 # Modu Redis'ten OKUMA: cutover'da Java da 'worker-main' adını kullanacak, yani
 # tüketici adından ayırt edilemez. Kaynak, Java sürecinin kendi argümanları.
