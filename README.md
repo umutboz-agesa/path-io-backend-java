@@ -198,6 +198,52 @@ arayüz ve DTO içerir; iş mantığı ve repository barındırmaz.
 
 ---
 
+## Servisleri ayağa kaldırma
+
+```bash
+./scripts/java-up.sh            # gölge mod (varsayılan) — Node ile paralel çalışır
+./scripts/java-up.sh live       # canlı mod — Node worker'ı kapalı olmalı
+./scripts/java-up.sh --with-gcl # gcl-bridge de başlar
+./scripts/java-down.sh          # YALNIZ Java'yı durdurur; Docker'a ve Node'a dokunmaz
+./scripts/durum.sh              # hangi ortam ayakta, kim yazıyor
+```
+
+Ön koşul: `insight_postgres` + `insight_redis` ayakta olmalı
+(`docker compose -f ../backend/docker-compose.yml up -d`).
+
+**Canlı mod kilidi:** `java-up.sh live`, Node `:3000` ayaktaysa başlamayı REDDEDER —
+ikisi birden yazarsa ekran olayları ve funnel durumu çiftlenir.
+
+### Node'un `stop.sh`'ı ile ilgili tuzak
+
+Node'un `stop.sh`'ı port listesinde **:8080**'i de öldürüyordu — orası artık Java admin'in
+portu. Yani `bash start.sh` demek Java admin'i sessizce öldürmek demekti. `stop.sh` düzeltildi:
+8080'i Java süreci tutuyorsa atlıyor.
+
+`stop.sh` yine de Postgres+Redis'i durdurur. Java bunu atlatıyor (Lettuce yeniden bağlanıyor,
+Hikari bayat bağlantıları atıyor — kesinti testinde 0 ERROR), ama kesinti boyunca olay işlenmez.
+
+### Hangi ortamın ayakta olduğu nasıl anlaşılır
+
+REST yanıtları **bayt bayt aynı** — parite hedefi bu, dolayısıyla gövdeye bakarak ayırt
+edilemez. Güvenilir işaretler:
+
+| İşaret | Node | Java |
+|---|---|---|
+| Portu tutan süreç | `node` | `java` | 
+| `/actuator/health` | 404 | `{"status":"UP"}` |
+| Helmet başlıkları (`X-Frame-Options`, CSP, HSTS) | var | yok |
+| `Content-Type` | `application/json; charset=utf-8` | `application/json` |
+| HTTP durum satırı | `200 OK` | `200` (Spring reason-phrase yazmaz) |
+| Consumer group | `event-processors` + `funnel-matchers` | `event-processors-shadow` (gölge) |
+
+`durum.sh` bunların hepsini tek ekranda basıyor.
+
+> `Content-Type`'taki charset farkı kozmetik: gövde baytları birebir aynı UTF-8
+> (Türkçe karakterlerle doğrulandı). Parite scripti gövde + status karşılaştırıyor, başlıkları değil.
+
+---
+
 ## Parite doğrulama
 
 ```bash
