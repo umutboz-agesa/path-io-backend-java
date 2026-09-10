@@ -7,6 +7,7 @@
 #   ./scripts/java-start.sh --mode live          # canlı mod
 #   ./scripts/java-start.sh --only admin,worker  # yalnız seçilen servisler
 #   ./scripts/java-start.sh --with-gcl
+#   ./scripts/java-start.sh --no-portal          # web portalı başlatma
 #
 # Ortam ayarları scripts/env/<env>.env dosyasından okunur. Bağlantı bilgileri
 # uygulamaya ORTAM DEĞİŞKENİ olarak geçer; application.yml her ortamda aynıdır.
@@ -21,6 +22,7 @@ ENV_NAME="local"
 MODE=""
 WITH_GCL=0
 ONLY=""
+PORTAL_OVERRIDE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -28,6 +30,8 @@ while [ $# -gt 0 ]; do
     --mode)     MODE="${2:?--mode shadow|live}";          shift 2 ;;
     --only)     ONLY="${2:?--only admin,realtime,worker,gcl}"; shift 2 ;;
     --with-gcl) WITH_GCL=1; shift ;;
+    --with-portal) PORTAL_OVERRIDE=1; shift ;;
+    --no-portal)   PORTAL_OVERRIDE=0; shift ;;
     shadow|live) MODE="$1"; shift ;;                       # kısa yol
     -h|--help)  sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "Bilinmeyen argüman: $1" >&2; exit 2 ;;
@@ -118,6 +122,32 @@ if [ "$WITH_GCL" = "1" ]; then
   start gcl appinsight-gcl-bridge/build/libs/appinsight-gcl-bridge-0.1.0-SNAPSHOT.jar "${GCL_PORT:-8095}"
 fi
 
+# ── Web portal ───────────────────────────────────────────────────────────────
+# Portal Node reposunda (../web) ve React uygulaması — dönüşüm kapsamı dışında.
+# Burada başlatılmasının tek nedeni tek komutla tam ortam ayağa kalksın diye.
+# dev/test/prod'da portal ayrı deploy edilir: o ortam dosyalarında START_PORTAL=false.
+START_PORTAL="${PORTAL_OVERRIDE:-${START_PORTAL:-false}}"
+PORTAL_PORT="${PORTAL_PORT:-5173}"
+PORTAL_DIR="${PORTAL_DIR:-$ROOT/../web}"
+
+if [ "$START_PORTAL" = "true" ] || [ "$START_PORTAL" = "1" ]; then
+  if lsof -nP -iTCP:"$PORTAL_PORT" -sTCP:LISTEN -t >/dev/null 2>&1; then
+    echo "  ⏭  portal zaten :$PORTAL_PORT üzerinde çalışıyor"
+  elif [ ! -d "$PORTAL_DIR/node_modules" ]; then
+    echo "  ✗ portal bağımlılıkları yok — cd $PORTAL_DIR && npm install" >&2
+  else
+    NODE_BIN="$(command -v node || echo /opt/homebrew/bin/node)"
+    # Arka plana atma en üst seviyede: $! doğru PID'i versin ve alt kabuk
+    # scriptin çıkışını geciktirmesin. stdin /dev/null — vite tuş dinlemesin.
+    ( cd "$PORTAL_DIR" && exec "$NODE_BIN" node_modules/.bin/vite --port "$PORTAL_PORT" ) \
+        > "$LOG_DIR/portal.log" 2>&1 < /dev/null &
+    portal_pid=$!
+    echo "$portal_pid" > "$LOG_DIR/portal.pid"
+    disown "$portal_pid" 2>/dev/null || true
+    echo "  ▶ portal → :$PORTAL_PORT  (pid $portal_pid)"
+  fi
+fi
+
 # ── Sağlık bekle ─────────────────────────────────────────────────────────────
 echo "   sağlık kontrolü…"
 ok=1
@@ -133,6 +163,13 @@ for entry in "admin:${ADMIN_PORT:-8080}" "realtime:${REALTIME_PORT:-3011}" "work
     fi
   done
 done
+if [ "$START_PORTAL" = "true" ] || [ "$START_PORTAL" = "1" ]; then
+  for i in $(seq 1 20); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$PORTAL_PORT" 2>/dev/null)" = "200" ] && break
+    sleep 1
+    [ "$i" -eq 20 ] && { echo "  ✗ portal 20 sn içinde yanıt vermedi — $LOG_DIR/portal.log" >&2; ok=0; }
+  done
+fi
 [ "$ok" = "1" ] && echo "   ✓ hepsi sağlıklı"
 
 echo ""

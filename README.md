@@ -206,10 +206,32 @@ arayüz ve DTO içerir; iş mantığı ve repository barındırmaz.
 ./scripts/java-start.sh --mode live           # canlı mod (Node worker'ı kapalıyken)
 ./scripts/java-start.sh --only admin,worker   # yalnız seçilen servisler
 ./scripts/java-start.sh --with-gcl            # gcl-bridge de başlar
+./scripts/java-start.sh --no-portal           # web portalı başlatma
 
 ./scripts/java-stop.sh                        # YALNIZ Java'yı durdurur
 ./scripts/java-stop.sh --env dev --only worker
 ./scripts/durum.sh                            # hangi ortam ayakta, kim yazıyor
+```
+
+### Web portal
+
+`java-start.sh` portalı da ayağa kaldırır (`local.env` içinde `START_PORTAL=true`),
+`java-stop.sh` da kapatır. Tek komutla tam ortam:
+
+```bash
+./scripts/java-start.sh     # Java servisleri + portal
+```
+
+Portal **React** ve dönüşüm kapsamı dışında; buradan başlatılmasının tek nedeni tek
+komutla tam ortamın kalkması. dev/test/prod'da portal ayrı deploy edilir — o ortam
+dosyalarında `START_PORTAL=false`.
+
+Portalın hangi backend'e konuştuğu bu scriptten değil, `web/.env` içindeki
+`VITE_API_URL`'den belirlenir. `durum.sh` portal satırının altında hedefi gösterir:
+
+```
+Portal   :5173  ✓ açık  (node)
+  └ API http://localhost:3000 → Node   WS ws://localhost:3001
 ```
 
 ### Ortam yapılandırması

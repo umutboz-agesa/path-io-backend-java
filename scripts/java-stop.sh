@@ -55,6 +55,19 @@ for entry in "admin:${ADMIN_PORT:-8080}" "realtime:${REALTIME_PORT:-3011}" \
   done
 done
 
+# Portal — yalnız bu ortam onu başlatıyorsa durdurulur (simetri).
+# Vite bir node süreci; java döngüsüne girmediği için ayrı ele alınıyor.
+if [ "${START_PORTAL:-false}" = "true" ] || [ "${START_PORTAL:-false}" = "1" ]; then
+  if wanted portal; then
+    for pid in $(lsof -nP -iTCP:"${PORTAL_PORT:-5173}" -sTCP:LISTEN -t 2>/dev/null); do
+      case "$(ps -p "$pid" -o comm= 2>/dev/null)" in
+        *node*) kill "$pid" 2>/dev/null && echo "  ✓ portal (:${PORTAL_PORT:-5173}) kapatıldı" ;;
+        *)      echo "  ⏭  :${PORTAL_PORT:-5173} node değil — atlandı" ;;
+      esac
+    done
+  fi
+fi
+
 # SIGTERM verilenleri bekle, inatçıysa SIGKILL
 if [ -n "$targets" ]; then
   for i in $(seq 1 15); do

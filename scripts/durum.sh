@@ -49,6 +49,19 @@ row "API"        3000 node
 row "WebSocket"  3001 node
 row "Portal"     5173 node
 
+# Portal React; hangi backend'e konuştuğu web/.env'deki VITE_API_URL ile belirlenir.
+WEB_ENV="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/web/.env"
+if [ -f "$WEB_ENV" ]; then
+  api_url=$(grep -E '^VITE_API_URL=' "$WEB_ENV" | cut -d= -f2-)
+  ws_url=$(grep -E '^VITE_WS_URL=' "$WEB_ENV" | cut -d= -f2-)
+  case "$api_url" in
+    *:3000*) target="${YLW}Node${RST}" ;;
+    *:8080*|*:18080*) target="${GRN}Java${RST}" ;;
+    *) target="${DIM}?${RST}" ;;
+  esac
+  printf "    ${DIM}└ API %s → %b   ${DIM}WS %s${RST}\n" "${api_url:-?}" "$target" "${ws_url:-?}"
+fi
+
 echo ""
 echo "═══ JAVA (hedef sistem) ═══"
 row "admin"      8080 java
