@@ -1,4 +1,24 @@
+# Ortam bağımsız temel yapılandırma.
+#
+# Bağlantı bilgileri ORTAM DEĞİŞKENİNDEN gelir; varsayılanlar yerel docker-compose
+# değerleridir, böylece 'local' profili olmadan da makinede çalışır. Diğer ortamlarda
+# (dev/test/prod, OpenShift ConfigMap/Secret) yalnız değişkenler set edilir, dosya
+# değiştirilmez.
 spring:
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:insight_platform}
+    username: ${DB_USER:insight}
+    password: ${DB_PASSWORD:password}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
+      pool-name: appinsight-gcl-pool
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   application:
     name: appinsight-gcl-bridge
 

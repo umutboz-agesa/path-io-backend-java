@@ -201,24 +201,64 @@ arayüz ve DTO içerir; iş mantığı ve repository barındırmaz.
 ## Servisleri ayağa kaldırma
 
 ```bash
-./scripts/java-up.sh            # gölge mod (varsayılan) — Node ile paralel çalışır
-./scripts/java-up.sh live       # canlı mod — Node worker'ı kapalı olmalı
-./scripts/java-up.sh --with-gcl # gcl-bridge de başlar
-./scripts/java-down.sh          # YALNIZ Java'yı durdurur; Docker'a ve Node'a dokunmaz
-./scripts/durum.sh              # hangi ortam ayakta, kim yazıyor
+./scripts/java-start.sh                       # local ortam, gölge mod
+./scripts/java-start.sh --env dev             # dev ortamı
+./scripts/java-start.sh --mode live           # canlı mod (Node worker'ı kapalıyken)
+./scripts/java-start.sh --only admin,worker   # yalnız seçilen servisler
+./scripts/java-start.sh --with-gcl            # gcl-bridge de başlar
+
+./scripts/java-stop.sh                        # YALNIZ Java'yı durdurur
+./scripts/java-stop.sh --env dev --only worker
+./scripts/durum.sh                            # hangi ortam ayakta, kim yazıyor
 ```
 
-Ön koşul: `insight_postgres` + `insight_redis` ayakta olmalı
-(`docker compose -f ../backend/docker-compose.yml up -d`).
+### Ortam yapılandırması
 
-**Canlı mod kilidi:** `java-up.sh live`, Node `:3000` ayaktaysa başlamayı REDDEDER —
-ikisi birden yazarsa ekran olayları ve funnel durumu çiftlenir.
+Her ortam `scripts/env/<ad>.env` dosyasıyla tanımlanır. **`application.yml` ortamdan
+ortama değişmez** — bağlantı bilgileri ortam değişkeni olarak geçer, varsayılanları
+yerel docker-compose değerleridir.
+
+| Dosya | Durum |
+|---|---|
+| `scripts/env/local.env` | git'te — kimlik bilgisi içermez |
+| `scripts/env/{dev,test,prod}.env.example` | git'te — şablon |
+| `scripts/env/{dev,test,prod}.env` | **git'te DEĞİL** — parola içerir (`.gitignore`) |
+
+```bash
+cp scripts/env/dev.env.example scripts/env/dev.env   # doldur, sonra:
+./scripts/java-start.sh --env dev
+```
+
+Değişkenler: `DB_HOST/PORT/NAME/USER/PASSWORD`, `REDIS_HOST/PORT/PASSWORD`,
+`TSDB_*` (verilmezse `DB_*` kullanılır), `ADMIN_PORT`/`REALTIME_PORT`/`WORKER_PORT`/`GCL_PORT`,
+`APPINSIGHT_ADMIN_URL`, `REALTIME_URL`, `WORKER_MODE`, `REQUIRE_DOCKER`.
+
+OpenShift/Kubernetes'te aynı değişkenler ConfigMap + Secret'tan verilir; script yerine
+Deployment `env:` bloğu kullanılır. Dosya değişikliği gerekmez.
+
+### app-id keşfi
+
+Worker dinleyeceği app listesini `appinsight.worker.app-ids`'ten alır. **Boşsa DB'den
+keşfeder** (`SELECT id FROM apps WHERE is_active = true`) — Node de böyle yapıyor
+(`index.ts` → `appService.listActive()`), yani bu davranış paritenin parçası.
+
+Taşınabilirlik için şart: her ortama elle UUID listesi yazmak gerekmiyor. Liste açılışta
+bir kez çözülür; yeni app eklendiğinde worker yeniden başlatılmalı (Node'da da öyle).
+
+### Başlatma güvenlikleri
+
+* **Canlı mod kilidi** — `--mode live`, Node `:3000` ayaktaysa başlamayı REDDEDER.
+  İkisi birden yazarsa ekran olayları ve funnel durumu çiftlenir.
+* **TCP ön kontrolü** — DB/Redis erişilemiyorsa 30 sn bekleyip patlamak yerine hemen söyler.
+* **Nazik kapatma** — `java-stop.sh` önce SIGTERM gönderir ki `@PreDestroy` tüketici
+  döngüsünü düzgün durdursun; SIGKILL ile ölürse pending mesajlar tüketicide asılı kalır.
+* **Docker'a dokunmaz** — Node'un `stop.sh`'ı Postgres+Redis'i de durdurur, bu script durdurmaz.
 
 ### Node'un `stop.sh`'ı ile ilgili tuzak
 
 Node'un `stop.sh`'ı port listesinde **:8080**'i de öldürüyordu — orası artık Java admin'in
 portu. Yani `bash start.sh` demek Java admin'i sessizce öldürmek demekti. `stop.sh` düzeltildi:
-8080'i Java süreci tutuyorsa atlıyor.
+8080'i bir Java süreci tutuyorsa atlıyor.
 
 `stop.sh` yine de Postgres+Redis'i durdurur. Java bunu atlatıyor (Lettuce yeniden bağlanıyor,
 Hikari bayat bağlantıları atıyor — kesinti testinde 0 ERROR), ama kesinti boyunca olay işlenmez.
@@ -230,7 +270,7 @@ edilemez. Güvenilir işaretler:
 
 | İşaret | Node | Java |
 |---|---|---|
-| Portu tutan süreç | `node` | `java` | 
+| Portu tutan süreç | `node` | `java` |
 | `/actuator/health` | 404 | `{"status":"UP"}` |
 | Helmet başlıkları (`X-Frame-Options`, CSP, HSTS) | var | yok |
 | `Content-Type` | `application/json; charset=utf-8` | `application/json` |

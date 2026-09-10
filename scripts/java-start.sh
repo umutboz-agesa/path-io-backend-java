@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+#
+# Java servislerini ayağa kaldırır — her ortamda aynı komutla.
+#
+#   ./scripts/java-start.sh                      # local, gölge mod
+#   ./scripts/java-start.sh --env dev            # dev ortamı (scripts/env/dev.env)
+#   ./scripts/java-start.sh --mode live          # canlı mod
+#   ./scripts/java-start.sh --only admin,worker  # yalnız seçilen servisler
+#   ./scripts/java-start.sh --with-gcl
+#
+# Ortam ayarları scripts/env/<env>.env dosyasından okunur. Bağlantı bilgileri
+# uygulamaya ORTAM DEĞİŞKENİ olarak geçer; application.yml her ortamda aynıdır.
+#
+# Gölge mod : ayrı consumer group + dry-run. Okur, hesaplar, YAZMAZ. Node ile paralel.
+# Canlı mod : Node'un grubunu devralır ve yazar. Node worker'ı kapalı olmalı.
+
+set -uo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+ENV_NAME="local"
+MODE=""
+WITH_GCL=0
+ONLY=""
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --env)      ENV_NAME="${2:?--env bir değer istiyor}"; shift 2 ;;
+    --mode)     MODE="${2:?--mode shadow|live}";          shift 2 ;;
+    --only)     ONLY="${2:?--only admin,realtime,worker,gcl}"; shift 2 ;;
+    --with-gcl) WITH_GCL=1; shift ;;
+    shadow|live) MODE="$1"; shift ;;                       # kısa yol
+    -h|--help)  sed -n '2,20p' "$0"; exit 0 ;;
+    *) echo "Bilinmeyen argüman: $1" >&2; exit 2 ;;
+  esac
+done
+
+# ── Ortam dosyası ────────────────────────────────────────────────────────────
+ENV_FILE="$ROOT/scripts/env/${ENV_NAME}.env"
+if [ ! -f "$ENV_FILE" ]; then
+  echo "✗ Ortam dosyası yok: scripts/env/${ENV_NAME}.env" >&2
+  [ -f "$ROOT/scripts/env/${ENV_NAME}.env.example" ] && \
+    echo "  Şablondan oluştur:  cp scripts/env/${ENV_NAME}.env.example scripts/env/${ENV_NAME}.env" >&2
+  exit 1
+fi
+set -a; . "$ENV_FILE"; set +a
+
+SPRING_PROFILE="${SPRING_PROFILE:-$ENV_NAME}"
+MODE="${MODE:-${WORKER_MODE:-shadow}}"
+LOG_DIR="${APPINSIGHT_LOG_DIR:-$ROOT/.run/$ENV_NAME}"
+mkdir -p "$LOG_DIR"
+
+echo "🚀 Java servisleri"
+echo "   ortam : $ENV_NAME  (profil: $SPRING_PROFILE)"
+echo "   mod   : $MODE"
+echo "   veri  : ${DB_USER:-?}@${DB_HOST:-?}:${DB_PORT:-?}/${DB_NAME:-?}  ·  redis ${REDIS_HOST:-?}:${REDIS_PORT:-?}"
+echo ""
+
+# ── Ön koşullar ──────────────────────────────────────────────────────────────
+if [ "${REQUIRE_DOCKER:-false}" = "true" ]; then
+  for c in insight_postgres insight_redis; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$c" 2>/dev/null)" != "true" ]; then
+      echo "✗ $c çalışmıyor." >&2
+      echo "  docker compose -f ../backend/docker-compose.yml up -d" >&2
+      exit 1
+    fi
+  done
+fi
+
+# TCP erişilebilirlik — yanlış host/port ile açılıp 30 sn sonra patlamaktansa şimdi söylesin
+probe() { nc -z -G 3 "$1" "$2" 2>/dev/null || nc -z -w 3 "$1" "$2" 2>/dev/null; }
+for pair in "${DB_HOST:-localhost}:${DB_PORT:-5432}:PostgreSQL" "${REDIS_HOST:-localhost}:${REDIS_PORT:-6379}:Redis"; do
+  h="${pair%%:*}"; rest="${pair#*:}"; p="${rest%%:*}"; label="${rest#*:}"
+  if ! probe "$h" "$p"; then
+    echo "✗ $label erişilemiyor: $h:$p" >&2
+    exit 1
+  fi
+done
+
+# ── Canlı mod güvenlik kilidi ────────────────────────────────────────────────
+if [ "$MODE" = "live" ]; then
+  if lsof -nP -iTCP:3000 -sTCP:LISTEN -t >/dev/null 2>&1; then
+    echo "✗ CANLI MOD REDDEDİLDİ — Node (:3000) bu makinede ayakta." >&2
+    echo "  İkisi birden yazarsa ekran olayları ve funnel durumu çiftlenir." >&2
+    echo "  Node'u durdur (bash ../stop.sh) ya da --mode shadow kullan." >&2
+    exit 1
+  fi
+  WORKER_ARGS="--appinsight.worker.consumer-group=event-processors --appinsight.worker.consumer-name=worker-main --appinsight.worker.dry-run=false"
+  echo "⚠  CANLI MOD — Java yazacak ve push gönderecek."
+  echo ""
+else
+  WORKER_ARGS=""
+fi
+
+wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
+
+start() { # ad jar port ekstra
+  local name="$1" jar="$2" port="$3"; shift 3
+  wanted "$name" || return 0
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN -t >/dev/null 2>&1; then
+    echo "  ⏭  $name zaten :$port üzerinde çalışıyor"
+    return 0
+  fi
+  if [ ! -f "$ROOT/$jar" ]; then
+    echo "  ✗ $name jar'ı yok — önce ./gradlew build -x test" >&2
+    return 1
+  fi
+  SERVER_PORT="$port" nohup java -jar "$ROOT/$jar" \
+      --spring.profiles.active="$SPRING_PROFILE" "$@" \
+      > "$LOG_DIR/$name.log" 2>&1 &
+  echo $! > "$LOG_DIR/$name.pid"
+  echo "  ▶ $name → :$port  (pid $!)"
+}
+
+start admin    appinsight-admin/appinsight-admin-service/build/libs/appinsight-admin-service-0.1.0-SNAPSHOT.jar "${ADMIN_PORT:-8080}"
+start realtime appinsight-realtime/build/libs/appinsight-realtime-0.1.0-SNAPSHOT.jar                            "${REALTIME_PORT:-3011}"
+start worker   appinsight-funnel-worker/build/libs/appinsight-funnel-worker-0.1.0-SNAPSHOT.jar                  "${WORKER_PORT:-8090}" $WORKER_ARGS
+if [ "$WITH_GCL" = "1" ]; then
+  start gcl appinsight-gcl-bridge/build/libs/appinsight-gcl-bridge-0.1.0-SNAPSHOT.jar "${GCL_PORT:-8095}"
+fi
+
+# ── Sağlık bekle ─────────────────────────────────────────────────────────────
+echo "   sağlık kontrolü…"
+ok=1
+for entry in "admin:${ADMIN_PORT:-8080}" "realtime:${REALTIME_PORT:-3011}" "worker:${WORKER_PORT:-8090}"; do
+  name="${entry%%:*}"; port="${entry##*:}"
+  wanted "$name" || continue
+  for i in $(seq 1 40); do
+    [ "$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:$port/actuator/health" 2>/dev/null)" = "200" ] && break
+    sleep 2
+    if [ "$i" -eq 40 ]; then
+      echo "  ✗ $name 80 sn içinde sağlıklı olmadı — $LOG_DIR/$name.log" >&2
+      ok=0
+    fi
+  done
+done
+[ "$ok" = "1" ] && echo "   ✓ hepsi sağlıklı"
+
+echo ""
+"$ROOT/scripts/durum.sh"

@@ -12,3 +12,10 @@ build/
 # repoya asla girmez.
 application-local-secrets.yml
 *.env
+
+# Gerçek ortam dosyaları parola içerir — yalnız .example sürümleri commit'lenir
+scripts/env/*.env
+!scripts/env/local.env
+!scripts/env/*.env.example
+# Çalışma zamanı log/pid dizini
+.run/

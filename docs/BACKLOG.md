@@ -45,7 +45,7 @@ Yapılanlar:
   `LinkedHashMap`, `Map.of` değil.
 * Değerler yapılandırmadan geliyor, varsayılanlar Node'un döndürdükleriyle aynı — paralel
   çalışmada iki sistem bu uçta ayrışmıyor.
-* `compare-endpoints.sh`'e eklendi (artık 23 kontrol).
+* `compare-endpoints.sh`'e eklendi (22 kontrol, hepsi geçiyor).
 
 Doğrulandı: `{"api":"v1","backend":"1.0.0","env":"development"}` — Node ile bayt bayt aynı.
 
