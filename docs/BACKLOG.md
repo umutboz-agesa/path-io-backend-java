@@ -12,21 +12,42 @@ sırasıyla `force_clear_optout`, `insight_push` ve `data_push` aldı.
 
 ---
 
-## Eksik kalan: `filter` hedef tipi
+## ✅ `filter` hedef tipi — TAMAMLANDI (commit 8923fe6)
 
-`insightEngine.resolveTargetDevices` Node'da **beş** hedef tipi destekliyor:
-`all`, `platform`, `device`, `devices`, **`filter`**. Java portunda ilk dördü var, `filter` YOK.
+`insightEngine.resolveTargetDevices` Node'da beş hedef tipi destekliyor: `all`, `platform`,
+`device`, `devices`, `filter`. Beşi de portlandı — `filter` dalı `InsightEngine.java:294`'te,
+`devicesByFilter` ile DB'den seçim yapıyor.
 
-`filter` tipi `deviceService.listByFilter` çağırıyor — bağlı olmayan cihazları da kapsayan,
-platform/osVersion/appVersion ön ek eşleşmesine göre DB'den seçim. Java'da `deviceService`'in
-bu fonksiyonu hiç portlanmadı.
+`filter` diğerlerinden ayrı davranıyor ve kodda öyle belgelendi: **bağlı olma şartı yok**,
+platform/osVersion/appVersion ön ek eşleşmesiyle DB'den seçiyor. Diğer dört tip yalnız o an
+açık WS bağlantısı olan cihazları döndürüyor.
 
-**Etkisi:** portal bu tipi kullanan bir hedef gönderirse Java boş liste döndürür ve hiçbir
-cihaza push yapılmaz (Node yapar). Şu an portalde bu tipi üreten bir ekran görülmedi;
-`insights` şemasındaki `target` union'ında da `filter` YOK (yalnız all/platform/device/devices)
-— yani yalnız `sendManual` yolundan gelebilir.
+`pushService` (`data_push` yolu) `filter`'ı desteklemiyor — **Node'da da desteklemiyor**
+(`pushService.ts` yalnız all/platform/device/devices). Parite korunuyor.
 
-**Yapılacak:** `deviceService.listByFilter` portu + `resolveTargetDevices`'a `filter` dalı.
+---
+
+## ✅ `/api/version` — EKLENDİ (2026-09-10)
+
+Node'da `server.ts:57`'de tanımlı, Java portunda **yoktu**. Test ortamı ayağa kaldırılırken
+fark edildi.
+
+Neden 51/51 parite sayımında görünmedi: bu uç `/api/v1` prefix'i **altında değil**, ayrı
+kayıtlı bir route. Controller taraması `/api/v1` altındaki uçları saydığı için kapsam dışında
+kaldı; `compare-endpoints.sh` de bu yolu hiç test etmiyordu.
+
+**Etkisi düşük:** portal bu ucu çağırmıyor (`web/src` altında referans yok). Yine de
+CLAUDE.md sürüm kontrol ucu olarak belgeliyor — izleme ya da smoke test çağırabilir.
+
+Yapılanlar:
+* `VersionController` yazıldı. Alan sırası (`api`, `backend`, `env`) Node'unkiyle aynı tutuldu
+  — parite karşılaştırması bayt bayt diff'lediği için sıra da farka girer; bu yüzden
+  `LinkedHashMap`, `Map.of` değil.
+* Değerler yapılandırmadan geliyor, varsayılanlar Node'un döndürdükleriyle aynı — paralel
+  çalışmada iki sistem bu uçta ayrışmıyor.
+* `compare-endpoints.sh`'e eklendi (artık 23 kontrol).
+
+Doğrulandı: `{"api":"v1","backend":"1.0.0","env":"development"}` — Node ile bayt bayt aynı.
 
 ---
 

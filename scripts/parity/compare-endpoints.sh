@@ -49,6 +49,9 @@ echo "  Java: $JAVA"
 echo "  App : $APP_ID"
 echo
 
+echo "── sürüm ──"
+check "GET /api/version"                        "/api/version"
+
 echo "── apps ──"
 check "GET /apps"                              "/api/v1/apps"
 check "GET /apps?page=1&limit=2"               "/api/v1/apps?page=1&limit=2"

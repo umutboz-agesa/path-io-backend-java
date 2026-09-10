@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Path.IO Java Dönüşümü</title>
+
+<style>
+  :root {
+    --ground: #F4F6F8;
+    --surface: #FFFFFF;
+    --ink: #131820;
+    --ink-soft: #4A5563;
+    --ink-faint: #7A8595;
+    --rule: #D8DDE4;
+    --rule-soft: #E8ECF0;
+
+    --node: #7A6338;
+    --node-bg: #F5EFE2;
+    --java: #2B5C86;
+    --java-bg: #E6EEF6;
+    --signal: #A03D28;
+    --signal-bg: #F8EAE6;
+    --ok: #3F6B4A;
+
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #11151B;
+      --surface: #191E26;
+      --ink: #E3E7EC;
+      --ink-soft: #A8B2BE;
+      --ink-faint: #78838F;
+      --rule: #2C333D;
+      --rule-soft: #232931;
+
+      --node: #C9B078;
+      --node-bg: #2A2519;
+      --java: #7FB0DA;
+      --java-bg: #17262F;
+      --signal: #E08A72;
+      --signal-bg: #2E1E1A;
+      --ok: #7FB08C;
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground: #11151B;
+    --surface: #191E26;
+    --ink: #E3E7EC;
+    --ink-soft: #A8B2BE;
+    --ink-faint: #78838F;
+    --rule: #2C333D;
+    --rule-soft: #232931;
+
+    --node: #C9B078;
+    --node-bg: #2A2519;
+    --java: #7FB0DA;
+    --java-bg: #17262F;
+    --signal: #E08A72;
+    --signal-bg: #2E1E1A;
+    --ok: #7FB08C;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.6;
+    margin: 0;
+    padding: 0 24px 96px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .plate { max-width: 1060px; margin: 0 auto; }
+
+  /* ── Başlık ───────────────────────────────────────────── */
+  header {
+    padding: 72px 0 40px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 20px;
+  }
+  h1 {
+    font-size: clamp(34px, 5.5vw, 56px);
+    line-height: 1.04;
+    letter-spacing: -0.025em;
+    font-weight: 700;
+    margin: 0 0 20px;
+    text-wrap: balance;
+  }
+  .lede {
+    font-size: 19px;
+    color: var(--ink-soft);
+    max-width: 62ch;
+    margin: 0;
+  }
+
+  /* ── Ölçüm şeridi ─────────────────────────────────────── */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1px;
+    background: var(--rule);
+    border: 1px solid var(--rule);
+    margin: 40px 0 0;
+  }
+  .metric { background: var(--surface); padding: 20px 18px; }
+  .metric dt {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 8px;
+  }
+  .metric dd {
+    margin: 0;
+    font-size: 28px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .metric .unit { font-size: 14px; color: var(--ink-faint); font-weight: 400; }
+
+  /* ── Bölümler ─────────────────────────────────────────── */
+  section { padding: 56px 0 0; }
+  .sec-head {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 12px;
+    margin-bottom: 28px;
+  }
+  .sec-num {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+    letter-spacing: 0.08em;
+  }
+  h2 {
+    font-size: 25px;
+    letter-spacing: -0.015em;
+    font-weight: 650;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h3 {
+    font-size: 17px;
+    font-weight: 650;
+    margin: 32px 0 12px;
+    letter-spacing: -0.01em;
+  }
+  p { max-width: 68ch; }
+  p.note { color: var(--ink-soft); font-size: 15px; }
+
+  /* ── Tablolar ─────────────────────────────────────────── */
+  .tbl-wrap { overflow-x: auto; margin: 20px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+  }
+  th {
+    text-align: left;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    font-weight: 500;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+  td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--rule-soft);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  td.mono, th.mono { font-family: var(--mono); font-size: 13px; }
+  td.num { font-variant-numeric: tabular-nums; text-align: right; }
+
+  .chip {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    padding: 2px 7px;
+    border-radius: 2px;
+    white-space: nowrap;
+  }
+  .chip.node { background: var(--node-bg); color: var(--node); }
+  .chip.java { background: var(--java-bg); color: var(--java); }
+  .chip.sig  { background: var(--signal-bg); color: var(--signal); }
+
+  /* ── Faz ilerleme ─────────────────────────────────────── */
+  .phases { display: flex; flex-direction: column; gap: 2px; margin: 24px 0; }
+  .phase {
+    display: grid;
+    grid-template-columns: 42px 1fr 128px;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    padding: 13px 16px;
+  }
+  .phase-num {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--ink-faint);
+    font-variant-numeric: tabular-nums;
+  }
+  .phase-name { font-size: 15px; }
+  .phase-name small { display: block; color: var(--ink-faint); font-size: 13px; }
+  .bar { height: 6px; background: var(--rule-soft); position: relative; }
+  .bar span { position: absolute; inset: 0 auto 0 0; background: var(--java); }
+  .bar.pending span { background: var(--rule); }
+  .phase-state {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-faint);
+    margin-top: 5px;
+    display: block;
+  }
+
+  /* ── Figürler ─────────────────────────────────────────── */
+  figure {
+    margin: 28px 0;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    padding: 28px 24px 20px;
+    overflow-x: auto;
+  }
+  figure svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  figcaption {
+    font-size: 14px;
+    color: var(--ink-soft);
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--rule-soft);
+    max-width: 72ch;
+  }
+
+  /* ── Bulgu kartları ───────────────────────────────────── */
+  .findings { display: grid; gap: 2px; margin: 24px 0; }
+  .finding {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-left: 3px solid var(--signal);
+    padding: 18px 20px;
+  }
+  .finding h4 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .finding p { margin: 0 0 8px; font-size: 15px; color: var(--ink-soft); max-width: 76ch; }
+  .finding p:last-child { margin-bottom: 0; }
+  .finding code {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--ground);
+    padding: 1px 5px;
+    border-radius: 2px;
+  }
+  .finding .verdict {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ok);
+  }
+  .finding.open { border-left-color: var(--signal); }
+  .finding.open .verdict { color: var(--signal); }
+
+  ul.tight { max-width: 68ch; padding-left: 20px; }
+  ul.tight li { margin-bottom: 7px; }
+
+  code.k { font-family: var(--mono); font-size: 0.92em; }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 20px;
+    border-top: 1px solid var(--rule);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-faint);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 24px;
+  }
+</style>
+</head>
+<body>
+
+<div class="plate">
+
+<header>
+  <p class="eyebrow">Mimari Komite · Teknik Değerlendirme</p>
+  <h1>Path.IO Java Dönüşümü</h1>
+  <p class="lede">
+    AppInsight platformunun Node.js/TypeScript backend'i, kurumsal Java standardına taşındı.
+    Tek başarı ölçütü <strong>davranışsal parite</strong> — yeni özellik yok, aynı sistem.
+    Bu sayfa teknoloji seçimlerini, hedef mimariyi ve doğrulama yöntemini özetler.
+  </p>
+
+  <dl class="metrics">
+    <div class="metric"><dt>Çalışan servis</dt><dd>4<span class="unit"> + 3 kütüphane</span></dd></div>
+    <div class="metric"><dt>REST ucu</dt><dd>51<span class="unit">/51</span></dd></div>
+    <div class="metric"><dt>Test</dt><dd>75</dd></div>
+    <div class="metric"><dt>Node kaynağı</dt><dd>4.553<span class="unit"> satır</span></dd></div>
+    <div class="metric"><dt>Bulunan hata</dt><dd>3<span class="unit"> + 1 op.</span></dd></div>
+  </dl>
+</header>
+
+<!-- ══ 1 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">01</span><h2>Kapsam ve sınırlar</h2></div>
+
+  <p>
+    Dönüşüm yalnız <strong>backend ve WebSocket katmanını</strong> kapsıyor. Üç bileşene
+    kasıtlı olarak dokunulmadı; bu, geçişi tersine çevrilebilir kılan temel karar.
+  </p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>Bileşen</th><th>Karar</th><th>Gerekçe</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Veritabanı şeması</strong><br><span class="chip node">değişmedi</span></td>
+        <td>PostgreSQL + TimescaleDB + Redis aynen kullanılıyor</td>
+        <td>İki sistem aynı veri üzerinde paralel çalışabiliyor; geçiş "veri taşıma" değil, trafik yönlendirme oluyor</td>
+      </tr>
+      <tr>
+        <td><strong>Web portal</strong><br><span class="chip node">değişmedi</span></td>
+        <td>React uygulaması olduğu gibi kaldı</td>
+        <td>REST kontratı bayt düzeyinde korunduğu için tek satır değişiklik gerekmedi</td>
+      </tr>
+      <tr>
+        <td><strong>iOS SDK</strong><br><span class="chip node">değişmedi</span></td>
+        <td>WebSocket protokolü birebir korundu</td>
+        <td>SDK sürümü ve mağaza dağıtımı gerektirmeden geçiş yapılabiliyor</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p class="note">
+    Korunan sözleşme sayısı <strong>dört</strong>: REST API, SDK WebSocket protokolü,
+    portal WebSocket protokolü ve Redis anahtar/TTL formatları. Dördüncüsü ilk envanterde
+    atlanmıştı; inceleme sırasında tespit edilip kapsama alındı.
+  </p>
+</section>
+
+<!-- ══ 2 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">02</span><h2>Teknoloji eşleştirmesi</h2></div>
+
+  <p>
+    Her seçim, aynı davranışı üretme ölçütüne göre yapıldı — "daha modern" olana değil,
+    <em>aynı sonucu veren</em>e.
+  </p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead>
+      <tr><th>Katman</th><th class="mono">Node / TypeScript</th><th class="mono">Java 21 / Spring Boot 3.5.6</th><th>Not</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>HTTP</td><td class="mono">Fastify 4</td><td class="mono">Spring Web MVC</td><td>Bloklamalı model mevcut mantığa daha yakın; WebFlux gerekmedi</td></tr>
+      <tr><td>WebSocket</td><td class="mono">ws</td><td class="mono">Spring WebSocket<br>TextWebSocketHandler</td><td><strong>STOMP kullanılmadı</strong> — SDK ham JSON bekliyor, STOMP kendi çerçevesini eklerdi</td></tr>
+      <tr><td>ORM</td><td class="mono">Drizzle ORM</td><td class="mono">Spring Data JPA + native SQL</td><td>Zaman serisi sorguları JPA'ya sıkıştırılmadı; <code class="k">DISTINCT ON</code> ve <code class="k">time_bucket</code> native</td></tr>
+      <tr><td>Redis</td><td class="mono">ioredis</td><td class="mono">Spring Data Redis (Lettuce)</td><td>Streams ack/pending semantiği elle yönetiliyor</td></tr>
+      <tr><td>Doğrulama</td><td class="mono">Zod</td><td class="mono">Bean Validation + elle kontrol</td><td>Bazı Zod davranışları (nullable-ama-zorunlu) annotation ile üretilemedi</td></tr>
+      <tr><td>Pub/Sub</td><td class="mono">@google-cloud/pubsub</td><td class="mono">google-cloud-pubsub</td><td>GCL köprüsü</td></tr>
+      <tr><td>Servisler arası</td><td class="mono">— (tek process)</td><td class="mono">OpenFeign</td><td>Monolitte fonksiyon çağrısı olan yerler süreç sınırı oldu</td></tr>
+      <tr><td>Test</td><td class="mono">vitest</td><td class="mono">JUnit 5 + AssertJ<br>Mockito + Testcontainers</td><td>Entity eşlemesi gerçek migration'lara karşı test ediliyor</td></tr>
+      <tr><td>Build</td><td class="mono">npm</td><td class="mono">Gradle (multi-module)</td><td>Java 21 toolchain otomatik indiriliyor</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<!-- ══ 3 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">03</span><h2>Hedef mimari</h2></div>
+
+  <p>
+    Tek process, veri sahipliğine göre <strong>dört çalışan servise</strong> bölündü; yanına
+    üç paylaşılan kütüphane (ortak tipler ve iki Feign istemcisi) eklendi. Ayrım kuralı:
+    <strong>in-memory WebSocket bağlantı haritasına bağımlı olan her şey tek serviste</strong> —
+    bölünseydi push'un doğru sürece ulaşması garanti edilemezdi.
+  </p>
+
+  <figure>
+    <svg viewBox="0 0 900 470" role="img" aria-label="Dört çalışan servis ve paylaşılan veri katmanı: admin REST, realtime WebSocket, funnel-worker, gcl-bridge ve ortak kütüphane; hepsi aynı PostgreSQL, TimescaleDB ve Redis üzerinde çalışıyor">
+      <defs>
+        <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+        </marker>
+        <marker id="ahj" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#2B5C86"/>
+        </marker>
+      </defs>
+
+      <!-- İstemciler -->
+      <text x="20" y="26" font-family="ui-monospace,monospace" font-size="11" fill="currentColor" opacity="0.55">İSTEMCİLER</text>
+      <rect x="20" y="38" width="150" height="44" fill="none" stroke="currentColor" stroke-width="1.2"/>
+      <text x="95" y="58" text-anchor="middle" font-size="13" fill="currentColor">iOS SDK</text>
+      <text x="95" y="73" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="currentColor" opacity="0.6">WebSocket</text>
+
+      <rect x="20" y="94" width="150" height="44" fill="none" stroke="currentColor" stroke-width="1.2"/>
+      <text x="95" y="114" text-anchor="middle" font-size="13" fill="currentColor">Web Portal</text>
+      <text x="95" y="129" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="currentColor" opacity="0.6">REST + WS</text>
+
+      <!-- Servisler -->
+      <text x="250" y="26" font-family="ui-monospace,monospace" font-size="11" fill="#2B5C86">JAVA SERVİSLERİ</text>
+
+      <rect x="250" y="38" width="200" height="56" fill="none" stroke="#2B5C86" stroke-width="1.6"/>
+      <text x="350" y="60" text-anchor="middle" font-size="13.5" fill="#2B5C86" font-weight="600">appinsight-realtime</text>
+      <text x="350" y="78" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86" opacity="0.85">WS ağ geçidi · insightEngine</text>
+
+      <rect x="250" y="106" width="200" height="56" fill="none" stroke="#2B5C86" stroke-width="1.6"/>
+      <text x="350" y="128" text-anchor="middle" font-size="13.5" fill="#2B5C86" font-weight="600">appinsight-admin</text>
+      <text x="350" y="146" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86" opacity="0.85">51 REST ucu</text>
+
+      <rect x="250" y="174" width="200" height="56" fill="none" stroke="#2B5C86" stroke-width="1.6"/>
+      <text x="350" y="196" text-anchor="middle" font-size="13.5" fill="#2B5C86" font-weight="600">funnel-worker</text>
+      <text x="350" y="214" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86" opacity="0.85">ingest · funnelMatcher</text>
+
+      <rect x="250" y="242" width="200" height="56" fill="none" stroke="#2B5C86" stroke-width="1.6"/>
+      <text x="350" y="264" text-anchor="middle" font-size="13.5" fill="#2B5C86" font-weight="600">gcl-bridge</text>
+      <text x="350" y="282" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86" opacity="0.85">Pub/Sub → Redis</text>
+
+      <rect x="250" y="310" width="200" height="44" fill="none" stroke="#2B5C86" stroke-width="1" stroke-dasharray="4 3"/>
+      <text x="350" y="330" text-anchor="middle" font-size="12.5" fill="#2B5C86">appinsight-common</text>
+      <text x="350" y="345" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86" opacity="0.75">anahtar · hata · filtre motoru</text>
+
+      <!-- İstemci → servis -->
+      <line x1="170" y1="60" x2="248" y2="62" stroke="currentColor" stroke-width="1.2" marker-end="url(#ah)"/>
+      <line x1="170" y1="116" x2="248" y2="130" stroke="currentColor" stroke-width="1.2" marker-end="url(#ah)"/>
+      <line x1="170" y1="110" x2="248" y2="80" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" marker-end="url(#ah)"/>
+      <text x="186" y="98" font-family="ui-monospace,monospace" font-size="9.5" fill="currentColor" opacity="0.6">live_event</text>
+
+      <!-- Servisler arası -->
+      <path d="M 452 202 C 500 202 500 90 452 76" fill="none" stroke="#2B5C86" stroke-width="1.4" marker-end="url(#ahj)"/>
+      <text x="510" y="140" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86">Feign</text>
+      <text x="510" y="154" font-family="ui-monospace,monospace" font-size="9.5" fill="#2B5C86" opacity="0.7">dispatch</text>
+
+      <path d="M 452 134 C 496 134 496 82 452 70" fill="none" stroke="#2B5C86" stroke-width="1.4" stroke-dasharray="5 3" marker-end="url(#ahj)"/>
+
+      <!-- Veri katmanı -->
+      <text x="620" y="26" font-family="ui-monospace,monospace" font-size="11" fill="#7A6338">PAYLAŞILAN VERİ · DEĞİŞMEDİ</text>
+      <rect x="620" y="38" width="260" height="316" fill="none" stroke="#7A6338" stroke-width="1.2" stroke-dasharray="2 4"/>
+
+      <rect x="644" y="66" width="212" height="52" fill="none" stroke="#7A6338" stroke-width="1.4"/>
+      <text x="750" y="88" text-anchor="middle" font-size="13" fill="#7A6338">PostgreSQL 15</text>
+      <text x="750" y="105" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.8">13 tablo · metadata</text>
+
+      <rect x="644" y="134" width="212" height="52" fill="none" stroke="#7A6338" stroke-width="1.4"/>
+      <text x="750" y="156" text-anchor="middle" font-size="13" fill="#7A6338">TimescaleDB</text>
+      <text x="750" y="173" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.8">screen_events hypertable</text>
+
+      <rect x="644" y="202" width="212" height="128" fill="none" stroke="#7A6338" stroke-width="1.4"/>
+      <text x="750" y="224" text-anchor="middle" font-size="13" fill="#7A6338">Redis 7</text>
+      <text x="750" y="245" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.85">events:{appId}</text>
+      <text x="750" y="262" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.85">funnel_state:{f}:{d}</text>
+      <text x="750" y="279" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.85">insight_optout / _sent</text>
+      <text x="750" y="296" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.85">pending_insight</text>
+      <text x="750" y="317" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#7A6338" opacity="0.7">anahtar formatları korundu</text>
+
+      <line x1="452" y1="150" x2="642" y2="100" stroke="#7A6338" stroke-width="1" marker-end="url(#ah)" opacity="0.65"/>
+      <line x1="452" y1="206" x2="642" y2="166" stroke="#7A6338" stroke-width="1" marker-end="url(#ah)" opacity="0.65"/>
+      <line x1="452" y1="222" x2="642" y2="250" stroke="#7A6338" stroke-width="1" marker-end="url(#ah)" opacity="0.65"/>
+      <line x1="452" y1="274" x2="642" y2="270" stroke="#7A6338" stroke-width="1" marker-end="url(#ah)" opacity="0.65"/>
+
+      <!-- Replika notu -->
+      <rect x="250" y="382" width="630" height="62" fill="none" stroke="#A03D28" stroke-width="1.2"/>
+      <text x="266" y="404" font-size="12.5" fill="#A03D28" font-weight="600">Kısıt: realtime tek replika</text>
+      <text x="266" y="422" font-family="ui-monospace,monospace" font-size="10.5" fill="#A03D28" opacity="0.9">Bağlantı haritası in-memory — ikinci replikada dispatch yanlış sürece düşer.</text>
+      <text x="266" y="437" font-family="ui-monospace,monospace" font-size="10.5" fill="#A03D28" opacity="0.9">Ölçekleme öncesi Redis Pub/Sub fan-out'a geçilmeli.</text>
+    </svg>
+    <figcaption>
+      Beş mini-service, değişmeyen veri katmanının üzerinde çalışıyor. Kesikli oklar Redis
+      Pub/Sub üzerinden geçen yayınları, düz mavi ok servisler arası Feign çağrısını gösterir.
+      Veri katmanının ortak olması, iki sistemin aynı anda ayakta durabilmesinin ön koşulu.
+    </figcaption>
+  </figure>
+</section>
+
+<!-- ══ 4 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">04</span><h2>Uçtan uca akış</h2></div>
+
+  <p>
+    Bir ekran olayının insight'a dönüşmesi altı adımdan geçiyor. Monolitte hepsi tek process
+    içindeydi; şimdi iki süreç sınırı var — biri Redis Stream, biri Feign çağrısı.
+  </p>
+
+  <figure>
+    <svg viewBox="0 0 900 260" role="img" aria-label="Akış: SDK ekran olayı gönderir, realtime servisi Redis stream'e yazar, worker tüketir ve TimescaleDB'ye yazar, funnel eşleşince Feign ile realtime'a dispatch eder, insightEngine dört kapıdan geçirip cihaza push atar">
+      <defs>
+        <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <!-- adım kutuları -->
+      <rect x="14" y="60" width="118" height="56" fill="none" stroke="currentColor" stroke-width="1.3"/>
+      <text x="73" y="84" text-anchor="middle" font-size="12.5" fill="currentColor">SDK</text>
+      <text x="73" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="currentColor" opacity="0.65">screen_event</text>
+
+      <rect x="166" y="60" width="118" height="56" fill="none" stroke="#2B5C86" stroke-width="1.5"/>
+      <text x="225" y="84" text-anchor="middle" font-size="12.5" fill="#2B5C86">realtime</text>
+      <text x="225" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#2B5C86" opacity="0.8">WS ağ geçidi</text>
+
+      <rect x="318" y="60" width="118" height="56" fill="none" stroke="#7A6338" stroke-width="1.5"/>
+      <text x="377" y="84" text-anchor="middle" font-size="12.5" fill="#7A6338">Redis Stream</text>
+      <text x="377" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#7A6338" opacity="0.85">events:{appId}</text>
+
+      <rect x="470" y="60" width="118" height="56" fill="none" stroke="#2B5C86" stroke-width="1.5"/>
+      <text x="529" y="84" text-anchor="middle" font-size="12.5" fill="#2B5C86">worker</text>
+      <text x="529" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#2B5C86" opacity="0.8">matcher</text>
+
+      <rect x="622" y="60" width="118" height="56" fill="none" stroke="#2B5C86" stroke-width="1.5"/>
+      <text x="681" y="84" text-anchor="middle" font-size="12.5" fill="#2B5C86">insightEngine</text>
+      <text x="681" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#2B5C86" opacity="0.8">4 kapı</text>
+
+      <rect x="774" y="60" width="112" height="56" fill="none" stroke="currentColor" stroke-width="1.3"/>
+      <text x="830" y="84" text-anchor="middle" font-size="12.5" fill="currentColor">Cihaz</text>
+      <text x="830" y="100" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="currentColor" opacity="0.65">insight_push</text>
+
+      <!-- oklar -->
+      <line x1="132" y1="88" x2="164" y2="88" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah2)"/>
+      <line x1="284" y1="88" x2="316" y2="88" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah2)"/>
+      <text x="300" y="78" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="currentColor" opacity="0.6">XADD</text>
+      <line x1="436" y1="88" x2="468" y2="88" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah2)"/>
+      <text x="452" y="78" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="currentColor" opacity="0.6">grup</text>
+      <line x1="588" y1="88" x2="620" y2="88" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah2)"/>
+      <text x="604" y="78" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9" fill="currentColor" opacity="0.6">Feign</text>
+      <line x1="740" y1="88" x2="772" y2="88" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah2)"/>
+
+      <!-- süreç sınırları -->
+      <line x1="301" y1="34" x2="301" y2="142" stroke="#A03D28" stroke-width="1" stroke-dasharray="4 4"/>
+      <line x1="605" y1="34" x2="605" y2="142" stroke="#A03D28" stroke-width="1" stroke-dasharray="4 4"/>
+      <text x="301" y="28" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#A03D28">süreç sınırı</text>
+      <text x="605" y="28" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#A03D28">süreç sınırı</text>
+
+      <!-- yan yollar -->
+      <line x1="529" y1="116" x2="529" y2="156" stroke="currentColor" stroke-width="1.1" marker-end="url(#ah2)" opacity="0.7"/>
+      <text x="540" y="152" font-family="ui-monospace,monospace" font-size="9.5" fill="currentColor" opacity="0.7">TimescaleDB · screens · devices</text>
+
+      <line x1="681" y1="116" x2="681" y2="190" stroke="currentColor" stroke-width="1.1" marker-end="url(#ah2)" opacity="0.7"/>
+      <text x="692" y="186" font-family="ui-monospace,monospace" font-size="9.5" fill="currentColor" opacity="0.7">cihaz bağlı değilse → pending_insight (24s)</text>
+
+      <!-- dört kapı -->
+      <text x="14" y="222" font-family="ui-monospace,monospace" font-size="10" fill="currentColor" opacity="0.55">İNSİGHT'IN GEÇTİĞİ DÖRT KAPI — sırası önemli, her biri erken çıkış yapar</text>
+      <rect x="14" y="230" width="200" height="22" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+      <text x="114" y="245" text-anchor="middle" font-size="11" fill="currentColor">1 · funnel hedef filtresi</text>
+      <rect x="228" y="230" width="200" height="22" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+      <text x="328" y="245" text-anchor="middle" font-size="11" fill="currentColor">2 · kalıcı opt-out</text>
+      <rect x="442" y="230" width="200" height="22" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+      <text x="542" y="245" text-anchor="middle" font-size="11" fill="currentColor">3 · frekans penceresi</text>
+      <rect x="656" y="230" width="230" height="22" fill="none" stroke="currentColor" stroke-width="1" opacity="0.8"/>
+      <text x="771" y="245" text-anchor="middle" font-size="11" fill="currentColor">4 · cihaz doğru ekranda mı</text>
+    </svg>
+    <figcaption>
+      Kırmızı kesikli çizgiler, monolitte olmayan iki süreç sınırını gösterir: olay Redis
+      Stream üzerinden, tetikleme kararı Feign çağrısı üzerinden geçiyor. Dört kapının
+      sırası davranışsal olarak anlamlı — her biri erken çıkış yaptığı için sıra değişirse
+      sonuç değişir.
+    </figcaption>
+  </figure>
+</section>
+
+<!-- ══ 5 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">05</span><h2>Doğrulama: gölge karşılaştırma</h2></div>
+
+  <p>
+    Projenin ayırt edici tarafı burası. "Testler geçiyor" yeterli sayılmadı; iki sistem
+    <strong>aynı veri üzerinde aynı anda</strong> çalıştırılıp kararları karşılaştırıldı.
+    Gölgedeki sistem okur, hesaplar, karar verir — <strong>hiçbir yan etki üretmez</strong>.
+  </p>
+
+  <figure>
+    <svg viewBox="0 0 900 330" role="img" aria-label="Gölge karşılaştırma: aynı Redis stream'i iki ayrı consumer group besliyor; Node gerçek anahtarlara ve veritabanına yazıyor, Java shadow ön ekli anahtarlara yazıyor ve hiçbir push göndermiyor; iki tarafın durumu karşılaştırılıyor">
+      <defs>
+        <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+
+      <!-- stream -->
+      <rect x="330" y="18" width="240" height="48" fill="none" stroke="#7A6338" stroke-width="1.6"/>
+      <text x="450" y="40" text-anchor="middle" font-size="13" fill="#7A6338">Redis Stream</text>
+      <text x="450" y="56" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338" opacity="0.85">events:{appId}</text>
+      <text x="590" y="44" font-family="ui-monospace,monospace" font-size="9.5" fill="#7A6338" opacity="0.75">her grup mesajın TÜMÜNÜ alır</text>
+
+      <!-- iki dal -->
+      <line x1="410" y1="66" x2="250" y2="104" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah3)"/>
+      <line x1="490" y1="66" x2="650" y2="104" stroke="currentColor" stroke-width="1.3" marker-end="url(#ah3)"/>
+
+      <!-- Node tarafı -->
+      <rect x="80" y="108" width="300" height="56" fill="none" stroke="#7A6338" stroke-width="1.6"/>
+      <text x="230" y="130" text-anchor="middle" font-size="13" fill="#7A6338" font-weight="600">Node — canlı</text>
+      <text x="230" y="148" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#7A6338">group: event-processors</text>
+
+      <rect x="80" y="184" width="300" height="92" fill="none" stroke="#7A6338" stroke-width="1.1"/>
+      <text x="100" y="206" font-family="ui-monospace,monospace" font-size="10.5" fill="#7A6338">→ TimescaleDB'ye YAZAR</text>
+      <text x="100" y="226" font-family="ui-monospace,monospace" font-size="10.5" fill="#7A6338">→ funnel_state:{f}:{d}</text>
+      <text x="100" y="246" font-family="ui-monospace,monospace" font-size="10.5" fill="#7A6338">→ funnel_visit_fired:…</text>
+      <text x="100" y="266" font-family="ui-monospace,monospace" font-size="10.5" fill="#7A6338">→ cihaza PUSH gönderir</text>
+
+      <!-- Java tarafı -->
+      <rect x="520" y="108" width="300" height="56" fill="none" stroke="#2B5C86" stroke-width="1.6"/>
+      <text x="670" y="130" text-anchor="middle" font-size="13" fill="#2B5C86" font-weight="600">Java — gölge</text>
+      <text x="670" y="148" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#2B5C86">group: event-processors-shadow</text>
+
+      <rect x="520" y="184" width="300" height="92" fill="none" stroke="#2B5C86" stroke-width="1.1" stroke-dasharray="4 3"/>
+      <text x="540" y="206" font-family="ui-monospace,monospace" font-size="10.5" fill="#2B5C86">→ hiçbir yere YAZMAZ (dry-run)</text>
+      <text x="540" y="226" font-family="ui-monospace,monospace" font-size="10.5" fill="#2B5C86">→ shadow:funnel_state:{f}:{d}</text>
+      <text x="540" y="246" font-family="ui-monospace,monospace" font-size="10.5" fill="#2B5C86">→ shadow:funnel_visit_fired:…</text>
+      <text x="540" y="266" font-family="ui-monospace,monospace" font-size="10.5" fill="#2B5C86">→ push GÖNDERMEZ</text>
+
+      <!-- karşılaştırma -->
+      <line x1="382" y1="230" x2="518" y2="230" stroke="#A03D28" stroke-width="1.4" stroke-dasharray="5 3"/>
+      <rect x="396" y="216" width="108" height="28" fill="none" stroke="#A03D28" stroke-width="1.3"/>
+      <text x="450" y="235" text-anchor="middle" font-size="11.5" fill="#A03D28">karşılaştır</text>
+
+      <text x="450" y="300" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#A03D28">ön ek kırpılır → iki taraf doğrudan diff'lenir → fark = 0 hedefi</text>
+      <text x="450" y="318" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="currentColor" opacity="0.6">shadow-monitor.sh · her turda lag, durum, dedup ve teslimat</text>
+    </svg>
+    <figcaption>
+      Redis Streams'te ayrı consumer group'lar mesajların tümünü alır — bölüşmez. Bu, gölge
+      tarafın canlı akıştan mesaj çalmadan aynı girdiyi görmesini sağlar. Üç mekanizma gölgeyi
+      zararsız kılar: ayrı grup, <code class="k">dry-run</code> ve <code class="k">shadow:</code>
+      anahtar ön eki.
+    </figcaption>
+  </figure>
+
+  <h3>Üç katmanlı doğrulama</h3>
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>Katman</th><th>Yöntem</th><th>Kapsam</th></tr></thead>
+    <tbody>
+      <tr><td>REST</td><td>İki sunucuya aynı istek, yanıtların <strong>bayt bayt</strong> karşılaştırılması</td><td class="num">22 kontrol</td></tr>
+      <tr><td>Saf mantık</td><td>Beklenen değerler <strong>canlı Node çalıştırılarak</strong> alındı, teste gömüldü — varsayılmadı</td><td class="num">75 test</td></tr>
+      <tr><td>Durum makinesi</td><td>Gölge modda karar dizisi ve Redis durumu karşılaştırması</td><td class="num">sürekli</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p class="note">
+    Bayt düzeyinde karşılaştırma, gözden kaçacak sapmaları yakaladı: PostgreSQL
+    <code class="k">timestamptz</code> mikrosaniye tutarken Node'un sürücüsü milisaniyeye
+    kırpıyor; ham SQL uçlarında zaman damgası ISO değil ham Postgres metni dönüyor;
+    <code class="k">COUNT</code> sonuçları JavaScript'te string oluyor. Üçü de sessizce
+    farklılaşacak, hiçbir test kırmızı yanmayacaktı.
+  </p>
+</section>
+
+<!-- ══ 6 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">06</span><h2>Yöntemin ürettiği bulgular</h2></div>
+
+  <p>
+    Karşılaştırma, mevcut sistemde <strong>daha önce fark edilmemiş üç hata</strong> ve bir
+    operasyonel sorun ortaya çıkardı. Hiçbiri testlerle değil, iki sistemin ayrışmasıyla bulundu.
+  </p>
+
+  <div class="findings">
+    <div class="finding">
+      <h4>Çok adımlı funnel son adımda tetiklenmiyordu</h4>
+      <p>
+        Tamamlanma koşulu <code>currentStep &gt; steps.length</code> idi; üstteki dal aynı durumu
+        önce yakaladığı için bu dal <strong>ölü koddu</strong>. Funnel son adımda değil, sonraki
+        herhangi bir olayda tetikleniyordu — kullanıcı uygulamayı kapatırsa insight hiç gitmiyordu.
+        Ayrıca <code>session_once</code> dedup'ı çok adımlı funnel'larda hiç işlemiyordu.
+      </p>
+      <p class="verdict">Düzeltildi · iki sistemde birlikte · canlıda doğrulandı</p>
+    </div>
+
+    <div class="finding">
+      <h4>Oturumlar hiç kapanmıyordu</h4>
+      <p>
+        <code>eq(sessions.endedAt, null)</code> ifadesi SQL'de <code>ended_at = NULL</code>
+        üretiyor; NULL karşılaştırması asla doğru olmadığı için UPDATE hiçbir satırı
+        eşleştirmiyordu. Veritabanında <strong>344 oturumun 0'ında</strong> bitiş zamanı doluydu.
+        Java doğru yazıldığı için ayrışma ortaya çıktı.
+      </p>
+      <p class="verdict">Düzeltildi · oturum süresi artık hesaplanabilir</p>
+    </div>
+
+    <div class="finding">
+      <h4>Migration'lar gerçek şemayı üretmiyordu</h4>
+      <p>
+        13 migration dosyasının yalnız 5'i drizzle journal'ında kayıtlıydı; ayrıca iki tablo
+        (<code>sessions</code>, <code>payload_templates</code>) hiçbir dosyada yoktu. Sıfır bir
+        veritabanında <code>db:migrate</code> <strong>eksik şema</strong> üretiyordu — test/prod
+        ilk kurulumunda ortaya çıkacaktı.
+      </p>
+      <p class="verdict">Düzeltildi · boş DB artık canlıyla birebir: 143 kolon, 31 index</p>
+    </div>
+
+    <div class="finding open">
+      <h4>Worker'lar sessizce duruyor — iki kez görüldü</h4>
+      <p>
+        Redis Streams tüketicileri okumayı bırakıyor; API sağlıklı yanıt vermeye, log yazmaya
+        devam ediyor. İlk olay ~12 saat, ikincisi <strong>~2,9 gün</strong> sürdü. O süre boyunca
+        ekran olayları yazılmıyor, funnel'lar eşleşmiyor, insight tetiklenmiyor.
+      </p>
+      <p>
+        İkincisi gölge izleyicinin ilk gerçek koşusunda yakalandı: Java aynı stream'i sorunsuz
+        tüketirken Node'un tüketicisi <code>idle 247.424.839 ms</code> gösteriyordu.
+      </p>
+      <p class="verdict">Açık · Java'dan bağımsız · consumer group lag alarmı gerekiyor</p>
+    </div>
+  </div>
+</section>
+
+<!-- ══ 7 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">07</span><h2>İlerleme</h2></div>
+
+  <div class="phases">
+    <div class="phase">
+      <span class="phase-num">Faz 0</span>
+      <span class="phase-name">İskelet, ortak kütüphane, dikey dilim
+        <small>Gradle multi-module · 13 entity · Docker</small></span>
+      <span><span class="bar"><span style="width:100%"></span></span>
+        <span class="phase-state">kod tamam</span></span>
+    </div>
+    <div class="phase">
+      <span class="phase-num">Faz 1</span>
+      <span class="phase-name">admin mini-service
+        <small>51 REST ucu · bayt bayt parite</small></span>
+      <span><span class="bar"><span style="width:100%"></span></span>
+        <span class="phase-state">51/51</span></span>
+    </div>
+    <div class="phase">
+      <span class="phase-num">Faz 2</span>
+      <span class="phase-name">Olay tüketimi
+        <small>Redis Streams → TimescaleDB · filtre motoru</small></span>
+      <span><span class="bar"><span style="width:100%"></span></span>
+        <span class="phase-state">doğrulandı</span></span>
+    </div>
+    <div class="phase">
+      <span class="phase-num">Faz 3</span>
+      <span class="phase-name">funnelMatcher
+        <small>550 satır durum makinesi · SDK + GCL</small></span>
+      <span><span class="bar"><span style="width:100%"></span></span>
+        <span class="phase-state">gölge diff ✓</span></span>
+    </div>
+    <div class="phase">
+      <span class="phase-num">Faz 4</span>
+      <span class="phase-name">realtime + insightEngine
+        <small>WS ağ geçidi · teslimat motoru · dispatch</small></span>
+      <span><span class="bar"><span style="width:100%"></span></span>
+        <span class="phase-state">uçtan uca ✓</span></span>
+    </div>
+    <div class="phase">
+      <span class="phase-num">Faz 5</span>
+      <span class="phase-name">gcl-bridge
+        <small>Google Pub/Sub → Redis ext_events</small></span>
+      <span><span class="bar"><span style="width:100%"></span></span>
+        <span class="phase-state">abonelik ✓</span></span>
+    </div>
+    <div class="phase">
+      <span class="phase-num">Faz 6</span>
+      <span class="phase-name">Parite ve devir
+        <small>Gölge izleme aracı ve runbook hazır · devir bekliyor</small></span>
+      <span><span class="bar pending"><span style="width:35%"></span></span>
+        <span class="phase-state">operasyon</span></span>
+    </div>
+  </div>
+
+  <p class="note">
+    Kod tarafı tamamlandı. Kalanlar dönüşüm değil: <strong>operasyon</strong> (gölge izleme,
+    kademeli devir) ve <strong>yeni altyapı</strong> (CI/CD ve OpenShift — mevcut ortamda
+    zaten yoktu, kurumsal standarda göre sıfırdan kurulacak).
+  </p>
+</section>
+
+<!-- ══ 8 ══ -->
+<section>
+  <div class="sec-head"><span class="sec-num">08</span><h2>Devir planı ve riskler</h2></div>
+
+  <p>
+    Veri düzlemi tek olduğu için geçiş bir <strong>trafik yönlendirme</strong> işi.
+    Adımlar riske göre sıralandı; her birinin geri alma yolu var.
+  </p>
+
+  <div class="tbl-wrap">
+  <table>
+    <thead><tr><th>Sıra</th><th>Adım</th><th>Risk</th><th>Geri alma</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">1–2</td><td>Portal → Java admin (okuma, sonra yazma)</td><td><span class="chip java">düşük</span></td><td>Ortam değişkeni — anlık</td></tr>
+      <tr><td class="mono">3</td><td>funnel-worker devri</td><td><span class="chip java">orta</span></td><td>Consumer group adını geri al</td></tr>
+      <tr><td class="mono">4</td><td>gcl-bridge devri</td><td><span class="chip java">orta</span></td><td>Java'yı durdur, Node'u aç</td></tr>
+      <tr><td class="mono">5</td><td>WebSocket ağ geçidi devri</td><td><span class="chip sig">yüksek</span></td><td>SDK adresi uygulama içinde — port devralma yöntemi seçildi</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3>Komitenin karara bağlaması beklenen üç konu</h3>
+  <ul class="tight">
+    <li>
+      <strong>realtime replika sayısı.</strong> Bağlantı haritası in-memory olduğu için
+      başlangıçta tek replika zorunlu. Ölçekleme ihtiyacı doğduğunda Redis Pub/Sub fan-out'a
+      geçilmeli — mimari olarak hazır, henüz gerekmedi.
+    </li>
+    <li>
+      <strong>Pub/Sub abonelik stratejisi.</strong> Redis'ten farklı olarak aynı Pub/Sub
+      aboneliğine bağlanan tüketiciler mesajları paylaşır. Paralel dönem için Java'ya
+      ayrı abonelik açılmalı ya da Node köprüsü kapatılmalı.
+    </li>
+    <li>
+      <strong>Worker izleme.</strong> Sessiz durma iki kez yaşandı ve tek görünür belirtisi
+      consumer group gecikmesiydi. Devirden bağımsız olarak alarm kurulmalı.
+    </li>
+  </ul>
+</section>
+
+<footer>
+  <span>path-io-backend-java</span>
+  <span>Java 21 · Spring Boot 3.5.6 · Gradle</span>
+  <span>75 test · 51/51 uç · 4 servis</span>
+</footer>
+
+</div>
+</body>
+</html>
