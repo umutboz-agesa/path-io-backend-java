@@ -10,6 +10,9 @@ import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
+
+import java.util.Map;
+import tr.com.agesa.appinsight.common.error.AppException;
 import tr.com.agesa.appinsight.realtime.handler.SdkInitHandler;
 import tr.com.agesa.appinsight.realtime.handler.SdkMessageHandler;
 
@@ -77,6 +80,7 @@ public class SdkWebSocketHandler extends TextWebSocketHandler {
             }
         } catch (Exception e) {
             log.error("WS mesajı işlenemedi — type={}", type, e);
+            reportFailure(session, type, e);
         }
     }
 
@@ -87,6 +91,35 @@ public class SdkWebSocketHandler extends TextWebSocketHandler {
         if (connection != null) {
             messageHandler.endSession(connection.sessionId());
             connectionManager.unregister(connection.deviceId());
+        }
+    }
+
+    /**
+     * {@code messageRouter.ts} catch bloğunun karşılığı — hatayı İSTEMCİYE bildirir.
+     *
+     * <p>{@code sdk_init} özel: Node {@code init_error} gönderip bağlantıyı 1008 ile
+     * KAPATIYOR. Kapatılmazsa SDK el sıkışmanın bittiğini anlayamaz; yanıt beklemeye
+     * devam eder, yeniden bağlanma döngüsü de tetiklenmez — bağlantı sessizce ölü kalır.
+     * Hatanın yalnız sunucu log'una yazılması bu yüzden yeterli değil.
+     *
+     * <p>Diğer mesaj tiplerinde bağlantı açık kalır, yalnız hata gövdesi gönderilir.
+     */
+    private void reportFailure(WebSocketSession session, String type, Exception e) {
+        String message = e.getMessage() == null ? "Init failed" : e.getMessage();
+        int status = e instanceof AppException ae ? ae.getStatusCode() : 500;
+        String code = status == 401 ? "UNAUTHORIZED" : "INTERNAL";
+
+        try {
+            if ("sdk_init".equals(type)) {
+                send(session, objectMapper.writeValueAsString(
+                        Map.of("type", "init_error", "code", code, "message", message)));
+                session.close(new CloseStatus(1008, message));
+            } else {
+                send(session, objectMapper.writeValueAsString(
+                        Map.of("error", message, "code", code)));
+            }
+        } catch (Exception ignored) {
+            // Bağlantı zaten kopmuş olabilir — ikinci bir hata üretmenin anlamı yok.
         }
     }
 
