@@ -173,7 +173,7 @@ kalan pending mesajlar kimseye teslim edilmiyor.
 
 ---
 
-## 🔴 Node worker'ları sessizce duruyor — İKİNCİ KEZ görüldü
+## 🔴 Node worker'ları sessizce duruyor — ÜÇÜNCÜ KEZ görüldü
 
 **Belirti yok.** API sağlıklı yanıt veriyor, gclBridge log yazıyor, süreç ayakta — ama Redis
 Streams tüketicileri okumayı bırakmış oluyor.
@@ -182,6 +182,7 @@ Streams tüketicileri okumayı bırakmış oluyor.
 |------|------|-------------------|
 | 1. (Faz 2) | ~12 saat | `event-processors` grubunda 167 mesaj birikmişti |
 | 2. (Faz 6) | **~2,9 gün** | `shadow-monitor.sh` ilk gerçek koşusunda yakaladı |
+| 3. (Test) | **~3,4 gün** | Mobil olay akarken TimescaleDB'ye hiçbir şey yazılmadığı fark edildi |
 
 İkinci olayda kesin kanıt — tüketicilerin boşta kalma süresi:
 
@@ -194,6 +195,28 @@ event-processors-shadow (Java)  idle 1.009 ms
 Java aynı stream'i sorunsuz tüketiyordu; yani Redis, ağ ya da veri tarafında sorun yok.
 Log'da hiçbir hata yok (`Event processor loop error` sayısı 0), worker'lar açılışta düzgün
 başlamış (`Event processor started` + 5 appId).
+
+### Üçüncü olay — 2026-09-15, canlı mobil trafikle
+
+En net kanıt bu oldu: iOS SDK bağlıydı ve **olaylar o anda akıyordu**, ama Node hiçbirini
+işlemiyordu.
+
+```
+event-processors        (Node)  idle 297.236.990 ms  ≈ 3,4 gün   lag=54  pending=8
+funnel-matchers         (Node)  idle 297.236.467 ms  ≈ 3,4 gün   lag=54
+event-processors-shadow (Java)  idle       1.580 ms             lag=0
+event-processors-dev    (Java)  idle       1.629 ms             lag=0
+```
+
+Aynı anda:
+* Redis akışına son mesaj **o dakika** düşmüştü (10:57:13)
+* Java worker her olayı işliyordu (`dry-run: .../ProductsViewController (dwell)`)
+* `screen_events` tablosundaki en son kayıt **4,4 gün öncesine** aitti
+* Node API `/api/version` 200 dönüyordu, süreç ayaktaydı, log'da hata yoktu
+
+Yani belirti yalnız consumer group gecikmesinde görünüyor — API, süreç ve log tamamen
+sağlıklı görünmeye devam ediyor. Java aynı Redis'i, aynı ağı, aynı veriyi sorunsuz
+tükettiği için altyapı kaynaklı olmadığı üçüncü kez doğrulanmış oldu.
 
 **Etkisi:** o süre boyunca ekran eventleri TimescaleDB'ye yazılmaz, funnel'lar eşleşmez,
 insight'lar tetiklenmez. Portal ve API normal görünmeye devam eder.
