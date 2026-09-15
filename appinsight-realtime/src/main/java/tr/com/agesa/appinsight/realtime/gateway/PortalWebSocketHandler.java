@@ -5,11 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -42,10 +45,23 @@ public class PortalWebSocketHandler extends TextWebSocketHandler {
         subscriptions.put(session.getId(), ConcurrentHashMap.newKeySet());
     }
 
+    /** Binary çerçeve de kabul edilir — gerekçe {@code SdkWebSocketHandler}'da. */
+    @Override
+    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) {
+        ByteBuffer payload = message.getPayload();
+        byte[] bytes = new byte[payload.remaining()];
+        payload.get(bytes);
+        route(session, new String(bytes, StandardCharsets.UTF_8));
+    }
+
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+        route(session, message.getPayload());
+    }
+
+    private void route(WebSocketSession session, String payload) {
         try {
-            JsonNode msg = objectMapper.readTree(message.getPayload());
+            JsonNode msg = objectMapper.readTree(payload);
             if ("subscribe".equals(msg.path("type").asText()) && msg.hasNonNull("app_id")) {
                 String appId = msg.path("app_id").asText();
                 subscriptions.getOrDefault(session.getId(), Set.of()).add(appId);

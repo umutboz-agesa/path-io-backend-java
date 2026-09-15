@@ -6,11 +6,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import tr.com.agesa.appinsight.common.error.AppException;
 import tr.com.agesa.appinsight.realtime.handler.SdkInitHandler;
@@ -57,11 +60,37 @@ public class SdkWebSocketHandler extends TextWebSocketHandler {
         heartbeat.onPong(session);
     }
 
+    /**
+     * <b>Binary çerçeveler de kabul edilir</b> — iOS SDK JSON'ı binary olarak gönderiyor.
+     *
+     * <p>{@code WebSocketManager.swift} mesajı {@code URLSessionWebSocketTask.Message.data(_:)}
+     * ile yolluyor, yani WS binary opcode'u (0x2) kullanılıyor. Spring'in
+     * {@link TextWebSocketHandler}'ı binary çerçeveyi varsayılan olarak REDDEDİP bağlantıyı
+     * {@code NOT_ACCEPTABLE} / "Binary messages not supported" ile kapatıyor — bu yüzden iOS
+     * SDK Java'ya hiç bağlanamıyordu: el sıkışma 101 ile başarılı görünüyor, ilk mesaj
+     * geldiğinde bağlantı kapanıyor ve SDK saniyede bir yeniden bağlanma döngüsüne giriyordu.
+     *
+     * <p>Node'da bu sorun yok: {@code ws.on('message', data => ...)} hem string hem Buffer
+     * alıyor ve {@code data.toString()} ile ayrıştırıyor — çerçeve tipi hiç sorgulanmıyor.
+     * Parite için Java da iki tipi ayırt etmemeli.
+     */
+    @Override
+    protected void handleBinaryMessage(WebSocketSession session, BinaryMessage message) {
+        ByteBuffer payload = message.getPayload();
+        byte[] bytes = new byte[payload.remaining()];
+        payload.get(bytes);
+        route(session, new String(bytes, StandardCharsets.UTF_8));
+    }
+
     @Override
     protected void handleTextMessage(WebSocketSession session, TextMessage message) {
+        route(session, message.getPayload());
+    }
+
+    private void route(WebSocketSession session, String payload) {
         JsonNode msg;
         try {
-            msg = objectMapper.readTree(message.getPayload());
+            msg = objectMapper.readTree(payload);
         } catch (Exception e) {
             // Node: {"error":"Invalid JSON"} — bağlantı KAPATILMAZ
             send(session, "{\"error\":\"Invalid JSON\"}");
