@@ -22,7 +22,9 @@ public record WorkerProperties(
         String consumerGroup,
         String consumerName,
         boolean dryRun,
-        long blockMs
+        long blockMs,
+        String gclConsumerGroup,
+        String gclConsumerName
 ) {
 
     public WorkerProperties {
@@ -30,5 +32,8 @@ public record WorkerProperties(
         consumerGroup = consumerGroup == null ? "event-processors-shadow" : consumerGroup;
         consumerName = consumerName == null ? "worker-shadow" : consumerName;
         blockMs = blockMs <= 0 ? 2000 : blockMs;
+        // GCL tüketicisi ayrı grup kullanır (Node: gcl-matchers / gcl-main).
+        gclConsumerGroup = gclConsumerGroup == null ? "gcl-matchers-shadow" : gclConsumerGroup;
+        gclConsumerName = gclConsumerName == null ? "gcl-shadow" : gclConsumerName;
     }
 }

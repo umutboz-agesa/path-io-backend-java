@@ -51,6 +51,43 @@ Doğrulandı: `{"api":"v1","backend":"1.0.0","env":"development"}` — Node ile 
 
 ---
 
+## ✅ GCL funnel tüketicisi — EKSİKTİ, YAZILDI (2026-09-15)
+
+Faz 5 "gcl-bridge tamamlandı" diye kapatılmıştı ama **yalnız köprü yarısı** yapılmıştı.
+Zincirin ortası kopuktu:
+
+| Parça | Durum (bulgu anında) |
+|---|---|
+| `gcl-bridge` — Pub/Sub → `ext_events` | vardı, çalışıyordu |
+| `GclFunnelMatcher` — eşleştirme mantığı | vardı, birim testi de vardı |
+| **`ext_events` akışını okuyan tüketici** | **YOKTU** |
+
+`GclFunnelMatcher` üretim kodunda hiçbir yerden çağrılmıyordu — yalnız kendi testinden.
+Sonuç: GCL sorgu eşleşmeleri `gcl_query_hits`'e yazılıyordu (portal Query History doluyordu)
+ama **hiçbir GCL funnel'ı tetiklenemiyordu**.
+
+Neden gözden kaçtı: endpoint paritesi (22 kontrol) ve 75 birim testi bu yola hiç dokunmuyor.
+Ancak canlı GCL verisiyle uçtan uca denenince ortaya çıktı.
+
+Yazılanlar:
+* `GclStreamConsumer` — `ext_events:{appId}`, grup `gcl-matchers` / tüketici `gcl-main`
+  (gölgede `-shadow`). Node gibi gruba **kuyruktan** (`$`) başlıyor: akışta 340 binden fazla
+  mesaj var, yeniden başlatmada backlog işlenirse saatler sürer ve geçmiş olaylar için insight
+  tetiklenir. Hata olsa bile ACK'liyor (Node: "ACKing to prevent backlog").
+* `FunnelMatchingService.matchGclEvent` — yalnız `source: "gcl"` adımı olan funnel'ları
+  değerlendiriyor; kanonik ekran çözümlemesi ve `appeared` özel durumu YOK (Node'da da yok).
+* `FunnelDecision.gclData` — insight şablonlarındaki interpolasyon için GCL payload'ları
+  karar ile birlikte taşınıyor. 16 mevcut çağrı noktası değişmesin diye 8 parametreli yapıcı
+  bırakıldı.
+* `ActiveAppProvider` — app listesi çözümlemesi iki tüketicinin ortak kaynağına taşındı;
+  ikisi aynı listeyi görmeli.
+
+Doğrulandı (canlı, canlı modda): sentetik GCL olayı → `FUNNEL_COMPLETED funnel=0469eabd
+device=56A069DC step=1/1` → Feign dispatch → insightEngine → teslimat kaydı oluştu.
+Test verisi sonrasında temizlendi.
+
+---
+
 ## Faz 0'dan kalanlar (altyapı erişimi bekliyor)
 
 Kod tarafında yapılacak bir şey yok; üçü de dış sistem erişimi istiyor.

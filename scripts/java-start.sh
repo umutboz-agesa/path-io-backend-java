@@ -88,7 +88,7 @@ if [ "$MODE" = "live" ]; then
     echo "  Node'u durdur (bash ../stop.sh) ya da --mode shadow kullan." >&2
     exit 1
   fi
-  WORKER_ARGS="--appinsight.worker.consumer-group=event-processors --appinsight.worker.consumer-name=worker-main --appinsight.worker.dry-run=false"
+  WORKER_ARGS="--appinsight.worker.consumer-group=event-processors --appinsight.worker.consumer-name=worker-main --appinsight.worker.dry-run=false --appinsight.worker.gcl-consumer-group=gcl-matchers --appinsight.worker.gcl-consumer-name=gcl-main"
   echo "⚠  CANLI MOD — Java yazacak ve push gönderecek."
   echo ""
 else

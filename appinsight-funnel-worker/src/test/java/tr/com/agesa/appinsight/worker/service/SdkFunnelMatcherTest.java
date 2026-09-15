@@ -30,7 +30,7 @@ class SdkFunnelMatcherTest {
 
         FakeStore() {
             // Gölge ön eki testte önemsiz; anahtar biçimleri zaten override ediliyor.
-            super(null, null, new WorkerProperties(List.of(), null, null, false, 0));
+            super(null, null, new WorkerProperties(List.of(), null, null, false, 0, null, null));
         }
 
         @Override

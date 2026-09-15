@@ -102,7 +102,7 @@ public class GclFunnelMatcher {
         if (advanced.currentStep() >= steps.size()) {
             stateStore.delete(stateKey);
             return new FunnelDecision(FunnelDecision.Type.FUNNEL_COMPLETED, funnelId, deviceId, screen,
-                    steps.size(), steps.size(), ts, "funnel_completed");
+                    steps.size(), steps.size(), ts, "funnel_completed", gclData);
         }
 
         stateStore.save(stateKey, advanced, globalTimeoutMs);
@@ -149,7 +149,7 @@ public class GclFunnelMatcher {
         stateStore.markVisitFired(visitKey, cooldownSec);
 
         return new FunnelDecision(FunnelDecision.Type.FUNNEL_COMPLETED, funnelId, deviceId, screen,
-                1, 1, ts, "single_step_gcl");
+                1, 1, ts, "single_step_gcl", gclData);
     }
 
     /**

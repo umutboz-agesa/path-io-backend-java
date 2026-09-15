@@ -35,6 +35,7 @@ public class FunnelMatchingService {
     private final CanonicalScreenResolver canonicalResolver;
     private final StepMatcher stepMatcher;
     private final SdkFunnelMatcher sdkMatcher;
+    private final GclFunnelMatcher gclMatcher;
     private final FunnelStateStore stateStore;
     private final RealtimeDispatchClient dispatchClient;
     private final WorkerProperties properties;
@@ -43,6 +44,7 @@ public class FunnelMatchingService {
                                  CanonicalScreenResolver canonicalResolver,
                                  StepMatcher stepMatcher,
                                  SdkFunnelMatcher sdkMatcher,
+                                 GclFunnelMatcher gclMatcher,
                                  FunnelStateStore stateStore,
                                  RealtimeDispatchClient dispatchClient,
                                  WorkerProperties properties) {
@@ -50,6 +52,7 @@ public class FunnelMatchingService {
         this.canonicalResolver = canonicalResolver;
         this.stepMatcher = stepMatcher;
         this.sdkMatcher = sdkMatcher;
+        this.gclMatcher = gclMatcher;
         this.stateStore = stateStore;
         this.dispatchClient = dispatchClient;
         this.properties = properties;
@@ -86,10 +89,58 @@ public class FunnelMatchingService {
             if (decision.type() != FunnelDecision.Type.NONE) {
                 decisions.add(decision);
                 decisionLog.info("{}", decision.toDiffLine());
-                dispatch(appId, decision, event);
+                dispatch(appId, decision, event, "sdk");
             }
         }
         return decisions;
+    }
+
+    /**
+     * GCL (bulut log) eventi için funnel eşleştirmesi — Node {@code matchGclEvent} karşılığı.
+     *
+     * <p>SDK yolundan üç farkı var ve üçü de Node'dan birebir alınmıştır:
+     * <ol>
+     *   <li>Yalnız <b>{@code source: "gcl"} adımı içeren</b> funnel'lar değerlendirilir;
+     *       hiç yoksa mesaj boşuna işlenmez.</li>
+     *   <li>Kanonik ekran çözümlemesi YOK — GCL eventindeki {@code screen_name} olduğu gibi
+     *       kullanılır (bulut log'u SDK ekran envanterine bağlı değil).</li>
+     *   <li>{@code appeared} özel durumu YOK — GCL eventinde ekran ziyareti semantiği yok.</li>
+     * </ol>
+     */
+    @SuppressWarnings("unchecked")
+    public List<FunnelDecision> matchGclEvent(UUID appId, Map<String, String> event) {
+        String deviceId = event.get("device_id");
+        if (deviceId == null || deviceId.isBlank()) {
+            return List.of();
+        }
+        long ts = parseLong(event.get("ts"), System.currentTimeMillis());
+
+        List<FunnelDecision> decisions = new ArrayList<>();
+        for (Map<String, Object> funnel : funnelCache.activeFunnels(appId)) {
+            if (!hasGclStep(funnel)) {
+                continue;
+            }
+            Map<String, Object> targetFilter = (Map<String, Object>) funnel.get("targetFilter");
+            if (!stepMatcher.targetFilterMatches(targetFilter, event)) {
+                continue;
+            }
+            FunnelDecision decision = gclMatcher.evaluate(funnel, deviceId, event, ts);
+            if (decision.type() != FunnelDecision.Type.NONE) {
+                decisions.add(decision);
+                decisionLog.info("{}", decision.toDiffLine());
+                dispatch(appId, decision, event, "gcl");
+            }
+        }
+        return decisions;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean hasGclStep(Map<String, Object> funnel) {
+        List<Map<String, Object>> steps = (List<Map<String, Object>>) funnel.get("steps");
+        if (steps == null) {
+            return false;
+        }
+        return steps.stream().anyMatch(step -> "gcl".equals(step.get("source")));
     }
 
     /**
@@ -99,7 +150,7 @@ public class FunnelMatchingService {
      * gönderiyor; Java da gönderirse cihaz insight'ı İKİ KEZ görür ve teslimat kayıtları
      * çiftlenir. Gölge modun amacı kararları karşılaştırmak, yan etki üretmek değil.
      */
-    private void dispatch(UUID appId, FunnelDecision decision, Map<String, String> event) {
+    private void dispatch(UUID appId, FunnelDecision decision, Map<String, String> event, String source) {
         if (decision.type() != FunnelDecision.Type.FUNNEL_COMPLETED
                 && decision.type() != FunnelDecision.Type.FUNNEL_TIMEOUT) {
             return;
@@ -114,7 +165,7 @@ public class FunnelMatchingService {
                     decision.funnelId(), decision.deviceId(), appId.toString(),
                     decision.ts(), decision.stepsCompleted(), decision.totalSteps(),
                     decision.type() == FunnelDecision.Type.FUNNEL_TIMEOUT ? "funnel_timeout" : "funnel_completed",
-                    decision.screen(), "sdk", null));
+                    decision.screen(), source, decision.gclData()));
         } catch (Exception e) {
             // Realtime erişilemezse funnel durumu zaten temizlendi; insight kaybolur.
             // Cutover'da Redis Pub/Sub'a geçilince bu tek nokta hatası da kalkacak (§3.4).

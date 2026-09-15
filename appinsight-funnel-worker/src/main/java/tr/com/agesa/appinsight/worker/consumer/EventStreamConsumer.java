@@ -20,10 +20,10 @@ import org.springframework.data.redis.connection.stream.StreamInfo;
 import org.springframework.data.redis.connection.stream.StreamReadOptions;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import tr.com.agesa.appinsight.common.redis.RedisKeys;
 import tr.com.agesa.appinsight.worker.config.WorkerProperties;
+import tr.com.agesa.appinsight.worker.service.ActiveAppProvider;
 import tr.com.agesa.appinsight.worker.service.EventIngestService;
 import tr.com.agesa.appinsight.worker.service.FunnelMatchingService;
 
@@ -58,7 +58,7 @@ public class EventStreamConsumer {
     private final FunnelMatchingService matchingService;
     private final WorkerProperties properties;
     private final ObjectMapper objectMapper;
-    private final JdbcTemplate jdbcTemplate;
+    private final ActiveAppProvider appProvider;
     private final AtomicBoolean running = new AtomicBoolean(true);
 
     private Thread worker;
@@ -71,18 +71,18 @@ public class EventStreamConsumer {
                                FunnelMatchingService matchingService,
                                WorkerProperties properties,
                                ObjectMapper objectMapper,
-                               JdbcTemplate jdbcTemplate) {
+                               ActiveAppProvider appProvider) {
         this.redis = redis;
         this.ingestService = ingestService;
         this.matchingService = matchingService;
         this.properties = properties;
         this.objectMapper = objectMapper;
-        this.jdbcTemplate = jdbcTemplate;
+        this.appProvider = appProvider;
     }
 
     @EventListener(ApplicationReadyEvent.class)
     public void start() {
-        appIds = resolveAppIds();
+        appIds = appProvider.appIds();
 
         if (appIds.isEmpty()) {
             log.error("Etkin app bulunamadı — tüketici başlatılmadı. "
@@ -98,32 +98,6 @@ public class EventStreamConsumer {
         worker = new Thread(this::loop, "event-stream-consumer");
         worker.setDaemon(true);
         worker.start();
-    }
-
-    /**
-     * Dinlenecek app listesi. Yapılandırmada verilmişse o kullanılır; verilmemişse
-     * <b>DB'den etkin app'ler keşfedilir</b>.
-     *
-     * <p>Node de böyle yapıyor ({@code index.ts} → {@code appService.listActive()}), yani bu
-     * davranış paritenin parçası. Ayrıca taşınabilirlik için şart: her ortama elle UUID
-     * listesi yazmak gerekmiyor, yeni app eklendiğinde yapılandırma güncellenmesi gerekmiyor.
-     *
-     * <p>Liste açılışta bir kez çözülür — Node'da da öyle. Yeni bir app eklendiğinde
-     * worker'ın yeniden başlatılması gerekir.
-     */
-    private List<String> resolveAppIds() {
-        if (!properties.appIds().isEmpty()) {
-            return properties.appIds();
-        }
-        try {
-            List<String> discovered = jdbcTemplate.queryForList(
-                    "SELECT id FROM apps WHERE is_active = true", String.class);
-            log.info("app-ids yapılandırılmamış — DB'den {} etkin app keşfedildi", discovered.size());
-            return discovered;
-        } catch (Exception e) {
-            log.error("Etkin app listesi DB'den okunamadı: {}", e.getMessage());
-            return List.of();
-        }
     }
 
     @PreDestroy

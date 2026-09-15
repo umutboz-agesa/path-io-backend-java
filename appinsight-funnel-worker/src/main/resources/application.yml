@@ -52,6 +52,10 @@ appinsight:
     # başlatmak Node'un mesajlarını çalar ve canlı sistemi bozar.
     consumer-group: event-processors-shadow
     consumer-name: worker-shadow
+    # GCL (bulut log) tüketicisi AYRI akış ve AYRI grup kullanır.
+    # Node: gcl-matchers / gcl-main — cutover'da bu isimlere geçilir.
+    gcl-consumer-group: gcl-matchers-shadow
+    gcl-consumer-name: gcl-shadow
     dry-run: true
     block-ms: 2000
     app-ids: []

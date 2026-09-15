@@ -1,5 +1,7 @@
 package tr.com.agesa.appinsight.worker.service;
 
+import java.util.Map;
+
 /**
  * Matcher'ın bir event için verdiği karar.
  *
@@ -20,8 +22,19 @@ public record FunnelDecision(
         int stepsCompleted,
         int totalSteps,
         long ts,
-        String reason
+        String reason,
+        /**
+         * GCL adımlarında toplanan payload'lar — adım sırası → düzleştirilmiş alanlar.
+         * Insight şablonlarındaki interpolasyon bunu kullanıyor. SDK yolunda her zaman null.
+         */
+        Map<String, Object> gclData
 ) {
+
+    /** Mevcut çağrı noktaları için — GCL payload'ı taşımayan kararlar. */
+    public FunnelDecision(Type type, String funnelId, String deviceId, String screen,
+                          int stepsCompleted, int totalSteps, long ts, String reason) {
+        this(type, funnelId, deviceId, screen, stepsCompleted, totalSteps, ts, reason, null);
+    }
 
     public enum Type {
         /** Hiçbir şey olmadı — event bu funnel'ı ilgilendirmiyor. */
