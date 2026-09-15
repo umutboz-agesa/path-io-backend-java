@@ -97,6 +97,34 @@ fi
 
 wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
+# Çalışan worker istenen modda mı? Port doluysa servis atlanıyor; mod isteği
+# sessizce düşerse kullanıcı canlı sandığı sistemi gölgede çalıştırır.
+#
+# YALNIZ bu ortamın portuna bakar — aynı makinede başka ortamların worker'ları
+# (ör. dev :18090) çalışıyor olabilir, onlar bu kararı etkilememeli.
+check_running_mode() {
+  local port="${WORKER_PORT:-8090}" pid running_args running_mode
+  pid=$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -t 2>/dev/null | head -1)
+  [ -z "$pid" ] && return 0
+
+  running_args=$(ps -p "$pid" -o command= 2>/dev/null)
+  case "$running_args" in *appinsight-funnel-worker*) ;; *) return 0 ;; esac
+
+  running_mode="shadow"
+  echo "$running_args" | grep -q "dry-run=false" && running_mode="live"
+
+  if [ "$running_mode" != "$MODE" ]; then
+    echo "" >&2
+    echo "✗ :$port üzerindeki worker '$running_mode' modunda, sen '$MODE' istedin." >&2
+    echo "  Port dolu olduğu için servis atlanır ve mod isteğin UYGULANMAZ." >&2
+    echo "" >&2
+    echo "  Önce durdur:  ./scripts/java-stop.sh --env $ENV_NAME" >&2
+    echo "  Sonra:        ./scripts/java-start.sh --mode $MODE --env $ENV_NAME" >&2
+    exit 1
+  fi
+}
+check_running_mode
+
 start() { # ad jar port ekstra
   local name="$1" jar="$2" port="$3"; shift 3
   wanted "$name" || return 0
