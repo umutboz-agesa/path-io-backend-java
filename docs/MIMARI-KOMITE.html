@@ -323,7 +323,7 @@
 
   <dl class="metrics">
     <div class="metric"><dt>Çalışan servis</dt><dd>4<span class="unit"> + 3 kütüphane</span></dd></div>
-    <div class="metric"><dt>REST ucu</dt><dd>51<span class="unit">/51</span></dd></div>
+    <div class="metric"><dt>REST ucu</dt><dd>52<span class="unit">/52</span></dd></div>
     <div class="metric"><dt>Test</dt><dd>75</dd></div>
     <div class="metric"><dt>Node kaynağı</dt><dd>4.553<span class="unit"> satır</span></dd></div>
     <div class="metric"><dt>Bulunan hata</dt><dd>3<span class="unit"> + 1 op.</span></dd></div>
@@ -720,6 +720,22 @@
       <p class="verdict">Düzeltildi · boş DB artık canlıyla birebir: 143 kolon, 31 index</p>
     </div>
 
+    <div class="finding">
+      <h4>GCL zincirinin ortası kopuktu</h4>
+      <p>
+        Faz 5 "gcl-bridge tamamlandı" diye kapatılmıştı, ama yalnız <strong>köprü yarısı</strong>
+        yapılmıştı. Bulut log'u akışa yazılıyor, eşleştirme mantığı da yazılmış ve birim testi
+        bile vardı — ama <strong>akışı okuyan tüketici hiç yoktu</strong>. Eşleştirici üretim
+        kodunda hiçbir yerden çağrılmıyordu.
+      </p>
+      <p>
+        Sonuç: sorgu eşleşmeleri kaydediliyor ve portalde görünüyordu, ama hiçbir GCL funnel'ı
+        tetiklenemiyordu. Uç parite kontrolü ve birim testleri bu yola hiç dokunmadığı için
+        gözden kaçmıştı; canlı veriyle uçtan uca denenince ortaya çıktı.
+      </p>
+      <p class="verdict">Düzeltildi · tüketici yazıldı · canlıda tetikleme doğrulandı</p>
+    </div>
+
     <div class="finding open">
       <h4>Worker'lar sessizce duruyor — iki kez görüldü</h4>
       <p>
@@ -751,9 +767,9 @@
     <div class="phase">
       <span class="phase-num">Faz 1</span>
       <span class="phase-name">admin mini-service
-        <small>51 REST ucu · bayt bayt parite</small></span>
+        <small>52 REST ucu · bayt bayt parite</small></span>
       <span><span class="bar"><span style="width:100%"></span></span>
-        <span class="phase-state">51/51</span></span>
+        <span class="phase-state">52/52</span></span>
     </div>
     <div class="phase">
       <span class="phase-num">Faz 2</span>
@@ -778,10 +794,10 @@
     </div>
     <div class="phase">
       <span class="phase-num">Faz 5</span>
-      <span class="phase-name">gcl-bridge
-        <small>Google Pub/Sub → Redis ext_events</small></span>
+      <span class="phase-name">gcl-bridge ve GCL eşleştirme
+        <small>Pub/Sub → ext_events → funnel tüketicisi</small></span>
       <span><span class="bar"><span style="width:100%"></span></span>
-        <span class="phase-state">abonelik ✓</span></span>
+        <span class="phase-state">zincir ✓</span></span>
     </div>
     <div class="phase">
       <span class="phase-num">Faz 6</span>
@@ -842,7 +858,7 @@
 <footer>
   <span>path-io-backend-java</span>
   <span>Java 21 · Spring Boot 3.5.6 · Gradle</span>
-  <span>75 test · 51/51 uç · 4 servis</span>
+  <span>75 test · 52/52 uç · 4 servis</span>
 </footer>
 
 </div>
