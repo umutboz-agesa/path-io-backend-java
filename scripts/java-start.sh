@@ -95,6 +95,31 @@ else
   WORKER_ARGS=""
 fi
 
+# ── Java 21 çalışma zamanı ──────────────────────────────────────────────────
+# Jar'lar Java 21 ile derleniyor (Gradle toolchain JDK'yı kendisi indiriyor), ama
+# `java` PATH'te 17 olabilir. O zaman servis UnsupportedClassVersionError ile ölür
+# ve script yalnız "sağlıklı olmadı" der — sebebi log'un dibinde kalır.
+# Burada sürüm ÖNCEDEN doğrulanıyor; 21 değilse Gradle'ın indirdiği JDK aranıyor.
+java_major() { "$1" -version 2>&1 | head -1 | sed -E 's/.*"([0-9]+).*/\1/'; }
+
+JAVA_BIN="${JAVA_BIN:-$(command -v java)}"
+if [ -z "$JAVA_BIN" ] || [ "$(java_major "$JAVA_BIN")" != "21" ]; then
+  FOUND=""
+  for cand in "$HOME"/.gradle/jdks/*/*/Contents/Home/bin/java "$HOME"/.gradle/jdks/*/*/bin/java \
+              /Library/Java/JavaVirtualMachines/*/Contents/Home/bin/java; do
+    [ -x "$cand" ] || continue
+    if [ "$(java_major "$cand")" = "21" ]; then FOUND="$cand"; break; fi
+  done
+  if [ -z "$FOUND" ]; then
+    echo "✗ Java 21 bulunamadı (PATH'teki: $(java_major "${JAVA_BIN:-java}" 2>/dev/null || echo yok))." >&2
+    echo "  Jar'lar Java 21 ile derleniyor. JDK 21 kurun ya da JAVA_BIN=<yol> verin." >&2
+    echo "  Gradle bir kez derlerse JDK'yı kendisi indirir: ./gradlew build -x test" >&2
+    exit 1
+  fi
+  JAVA_BIN="$FOUND"
+  echo "   java  : $JAVA_BIN  (PATH'teki sürüm 21 değil)"
+fi
+
 wanted() { [ -z "$ONLY" ] && return 0; case ",$ONLY," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 
 # Çalışan worker istenen modda mı? Port doluysa servis atlanıyor; mod isteği
@@ -136,7 +161,7 @@ start() { # ad jar port ekstra
     echo "  ✗ $name jar'ı yok — önce ./gradlew build -x test" >&2
     return 1
   fi
-  SERVER_PORT="$port" nohup java -jar "$ROOT/$jar" \
+  SERVER_PORT="$port" nohup "$JAVA_BIN" -jar "$ROOT/$jar" \
       --spring.profiles.active="$SPRING_PROFILE" "$@" \
       > "$LOG_DIR/$name.log" 2>&1 &
   echo $! > "$LOG_DIR/$name.pid"
