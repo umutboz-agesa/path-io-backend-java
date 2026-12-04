@@ -52,8 +52,19 @@ public class GclEventNormalizer {
         event.put("app_id", appId);
         event.put("ts", String.valueOf(epochMillis(raw.get("timestamp"))));
         event.put("severity", raw.get("severity") == null ? "" : String.valueOf(raw.get("severity")));
+        // Hedef filtresi bu üç alanı event'ten okuyor (StepMatcher.targetFilterMatches).
+        // Node bunları yazmıyordu; alanlar boş kaldığı için GCL funnel'ında platform ya da
+        // sürüm ölçütü koymak HER olayı sessizce eliyordu. Ham log zaten taşıyor, aktarıyoruz.
+        Map<?, ?> source = payload.get("source") instanceof Map<?, ?> m ? m : Map.of();
+        event.put("platform", str(source.get("platform")));
+        event.put("os_version", str(source.get("os_version")));
+        event.put("app_version", str(payload.get("version")));
         event.put("raw_payload", toJson(payload));
         return event;
+    }
+
+    private static String str(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
     /** Node: {@code new Date(raw.timestamp).getTime()}; timestamp yoksa/çözülemezse şimdi. */
