@@ -108,4 +108,41 @@ class FilterEvaluatorTest {
         // ve filtre eşitliği ("... = \"42\"") sessizce tutmazdı.
         assertThat(evaluator.flattenJson(Map.of("n", 42.0d))).containsEntry("n", "42");
     }
+
+    // ── versionMatches — cihaz hedefleme sürüm ölçütü ────────────────────────
+
+    @ParameterizedTest
+    @CsvSource({
+            // gerçek,  operatör, beklenen, sonuç
+            "3.6.0,  <,  3.9.1, true",    // 3.9.1 altı
+            "3.9.0,  <,  3.9.1, true",
+            "3.9.1,  <,  3.9.1, false",
+            "3.10.0, <,  3.9.1, false",   // 3.10 > 3.9 — sözlük sırası olsaydı yanlış çıkardı
+            "3.9.0,  =,  3.9.0, true",
+            "3.9.0,  !=, 3.9.0, false",
+            "3.6.0,  !=, 3.9.0, true",
+            "3.10.0, >,  3.9.0, true",
+            "3.9.0,  >=, 3.9.0, true",
+            "3.9.0,  <=, 3.9.0, true",
+            "3.9,    <,  3.9.1, true",    // eksik parça 0 sayılır
+            "3.9.0,  <,  3.9,   false"
+    })
+    @DisplayName("versionMatches: sürüm parçaları sayısal karşılaştırılır")
+    void versionMatchesComparesNumerically(String actual, String op, String expected, boolean result) {
+        assertThat(FilterEvaluator.versionMatches(actual, op, expected)).isEqualTo(result);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"abc, <, 3.9.1", "abc, >=, 3.9.1", "3.9.1, <, abc", "3.9.1, >, abc"})
+    @DisplayName("versionMatches: sayı olmayan sürümle her karşılaştırma false — Node NaN davranışı")
+    void versionMatchesReturnsFalseForNonNumeric(String actual, String op, String expected) {
+        assertThat(FilterEvaluator.versionMatches(actual, op, expected)).isFalse();
+    }
+
+    @Test
+    @DisplayName("versionMatches: tanınmayan operatör false döner")
+    void versionMatchesRejectsUnknownOperator() {
+        assertThat(FilterEvaluator.versionMatches("3.9.0", "~", "3.9.0")).isFalse();
+        assertThat(FilterEvaluator.versionMatches(null, "<", "3.9.0")).isFalse();
+    }
 }

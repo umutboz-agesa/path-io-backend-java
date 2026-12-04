@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import tr.com.agesa.appinsight.common.filter.FilterEvaluator;
 import tr.com.agesa.appinsight.common.redis.RedisKeys;
 import tr.com.agesa.appinsight.realtime.gateway.SdkConnectionManager;
 
@@ -319,13 +320,35 @@ public class InsightEngine {
         String platform = str(filter.get("platform"));
         String osVersion = str(filter.get("osVersion"));
         String appVersion = str(filter.get("appVersion"));
+        String osVersionOp = str(filter.get("osVersionOp"));
+        String appVersionOp = str(filter.get("appVersionOp"));
 
         return devices.stream()
                 .filter(d -> platform == null || platform.isEmpty() || platform.equals(d.get("platform")))
-                .filter(d -> prefixMatches(osVersion, d.get("osVersion")))
-                .filter(d -> prefixMatches(appVersion, d.get("appVersion")))
+                .filter(d -> versionMatches(osVersion, osVersionOp, d.get("osVersion")))
+                .filter(d -> versionMatches(appVersion, appVersionOp, d.get("appVersion")))
                 .map(d -> d.get("deviceId"))
                 .toList();
+    }
+
+    /**
+     * Sürüm ölçütü. Operatör VERİLMEZSE eski davranış korunur: ön ek eşleşmesi.
+     *
+     * <p>Geriye dönük uyum bilinçli — mevcut funnel hedef filtreleri ve Node tarafı
+     * operatörsüz, ön ek mantığıyla çalışıyor ({@code "3.6"} → 3.6.x). Operatör eklemek
+     * onları etkilemesin diye ayrı bir yol.
+     *
+     * <p>Operatör verilirse karşılaştırma {@link FilterEvaluator#versionMatches} üzerinden
+     * yapılır — funnel ifadelerindeki {@code appVersion < "3.9.1"} ile AYNI mantık.
+     */
+    private static boolean versionMatches(String expected, String op, String actual) {
+        if (expected == null || expected.isEmpty()) {
+            return true;
+        }
+        if (op == null || op.isEmpty()) {
+            return prefixMatches(expected, actual);
+        }
+        return FilterEvaluator.versionMatches(actual, op, expected);
     }
 
     // ── Frekans ─────────────────────────────────────────────────────────────

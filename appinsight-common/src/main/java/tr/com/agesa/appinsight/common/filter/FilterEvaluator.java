@@ -196,6 +196,38 @@ public class FilterEvaluator {
         return 0;
     }
 
+    /**
+     * İki sürümü verilen operatörle karşılaştırır — cihaz hedefleme filtreleri için.
+     *
+     * <p>İfade ayrıştırıcısıyla <b>aynı</b> karşılaştırma mantığını kullanır, böylece
+     * "3.9.1 altı" ölçütü funnel hedef filtresinde de elle gönderimde de aynı sonucu verir.
+     *
+     * <p>NaN davranışı korunur: sayı olmayan bir sürümle yapılan her karşılaştırma false
+     * döner — {@code "abc" < "3.9.1"} ve {@code "abc" >= "3.9.1"} ikisi de false.
+     *
+     * @param op {@code =} {@code !=} {@code <} {@code <=} {@code >} {@code >=}
+     * @return operatör tanınmazsa false
+     */
+    public static boolean versionMatches(String actual, String op, String expected) {
+        if (actual == null || expected == null || op == null) {
+            return false;
+        }
+        if ("=".equals(op)) {
+            return actual.equals(expected);
+        }
+        if ("!=".equals(op)) {
+            return !actual.equals(expected);
+        }
+        double diff = compareVersion(actual, expected);
+        return switch (op) {
+            case ">" -> diff > 0;
+            case ">=" -> diff >= 0;
+            case "<" -> diff < 0;
+            case "<=" -> diff <= 0;
+            default -> false;
+        };
+    }
+
     /** Node: {@code Number(part)} — eksik parça 0, boş string 0, çevrilemeyen NaN. */
     private static double parseNumber(String part) {
         if (part == null || part.isEmpty()) {
