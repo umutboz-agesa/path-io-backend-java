@@ -8,6 +8,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.WebSocketSession;
+import org.springframework.data.redis.connection.stream.StreamRecords;
+import static org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions;
 import tr.com.agesa.appinsight.common.redis.RedisKeys;
 import tr.com.agesa.appinsight.realtime.gateway.SdkConnectionManager;
 
@@ -21,6 +23,9 @@ import java.util.UUID;
  */
 @Component
 public class SdkMessageHandler {
+
+    /** Akışta tutulacak yaklaşık mesaj sayısı — tampon, arşiv değil. */
+    private static final long STREAM_MAX_LEN = 50_000L;
 
     private static final Logger log = LoggerFactory.getLogger(SdkMessageHandler.class);
 
@@ -60,7 +65,12 @@ public class SdkMessageHandler {
         fields.put("platform", conn.platform());
         fields.put("props", toJson(payload.path("props")));
 
-        redis.opsForStream().add(RedisKeys.events(conn.appId()), fields);
+        // MAXLEN ~ : akış tüketildikten sonra da büyümeye devam ediyor; sınır olmadan
+        // Redis belleği sürekli şişer. Tüketici gerçek zamanlı okuduğu için bu yalnız
+        // çökme/yeniden başlatma tamponu.
+        redis.opsForStream().add(
+                StreamRecords.mapBacked(fields).withStreamKey(RedisKeys.events(conn.appId())),
+                XAddOptions.maxlen(STREAM_MAX_LEN).approximateTrimming(true));
     }
 
     /**

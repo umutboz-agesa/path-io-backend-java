@@ -15,6 +15,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.data.redis.connection.stream.StreamRecords;
+import static org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions;
 import tr.com.agesa.appinsight.common.redis.RedisKeys;
 
 import java.io.ByteArrayInputStream;
@@ -39,6 +41,9 @@ import java.util.Map;
  */
 @Service
 public class GclBridge {
+
+    /** Akışta tutulacak yaklaşık mesaj sayısı — tüketici gerçek zamanlı okuyor, bu yalnız tampon. */
+    private static final long STREAM_MAX_LEN = 50_000L;
 
     private static final Logger log = LoggerFactory.getLogger(GclBridge.class);
 
@@ -118,7 +123,13 @@ public class GclBridge {
                     return;
                 }
 
-                redis.opsForStream().add(RedisKeys.extEvents(appId), new LinkedHashMap<>(event));
+                // MAXLEN ~ : Redis Streams kendiliğinden budamıyor, ACK'lenen mesaj da
+                // akışta kalıyor. Sınır olmadan akış sonsuz büyür — bu kurulumda 143 günde
+                // 293 MB'a ulaşmıştı. '~' yaklaşık budama: düğüm sınırında keser, çok ucuz.
+                redis.opsForStream().add(
+                        StreamRecords.mapBacked(new LinkedHashMap<>(event))
+                                .withStreamKey(RedisKeys.extEvents(appId)),
+                        XAddOptions.maxlen(STREAM_MAX_LEN).approximateTrimming(true));
                 consumer.ack();
 
                 // Ack'ten SONRA ve beklenmeden — bkz. sınıf açıklaması.
