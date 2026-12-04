@@ -427,8 +427,10 @@ public class InsightEngine {
         if (platform != null && !platform.isEmpty() && !platform.equals(device.get("platform"))) {
             return false;
         }
-        return prefixMatches(str(filter.get("osVersion")), device.get("osVersion"))
-                && prefixMatches(str(filter.get("appVersion")), device.get("appVersion"));
+        // Operatörlü sürüm ölçütü — elle gönderimdeki devicesByFilter ile AYNI mantık,
+        // böylece "3.9.0 altı" funnel tetiklemesinde de elle gönderimde de aynı sonucu verir.
+        return versionMatches(str(filter.get("osVersion")), str(filter.get("osVersionOp")), device.get("osVersion"))
+                && versionMatches(str(filter.get("appVersion")), str(filter.get("appVersionOp")), device.get("appVersion"));
     }
 
     private static boolean prefixMatches(String pattern, String actual) {
