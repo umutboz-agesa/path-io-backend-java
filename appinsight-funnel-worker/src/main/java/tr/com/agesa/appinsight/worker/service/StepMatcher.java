@@ -123,17 +123,32 @@ public class StepMatcher {
             return filterEvaluator.evaluate(expression, deviceContext(event));
         }
 
-        String appVersion = str(targetFilter.get("appVersion"));
-        if (!isBlank(appVersion)
-                && !appVersion.equals(firstNonEmpty(event.get("app_version"), event.get("appVersion")))) {
+        if (!versionCriterionMatches(targetFilter.get("appVersion"), targetFilter.get("appVersionOp"),
+                firstNonEmpty(event.get("app_version"), event.get("appVersion")))) {
             return false;
         }
-        String osVersion = str(targetFilter.get("osVersion"));
-        if (!isBlank(osVersion)
-                && !osVersion.equals(firstNonEmpty(event.get("os_version"), event.get("osVersion")))) {
-            return false;
+        return versionCriterionMatches(targetFilter.get("osVersion"), targetFilter.get("osVersionOp"),
+                firstNonEmpty(event.get("os_version"), event.get("osVersion")));
+    }
+
+    /**
+     * Sürüm ölçütü. Operatör VERİLMEZSE Node'un davranışı korunur: <b>tam eşitlik</b>
+     * ({@code tf.appVersion !== event.app_version}).
+     *
+     * <p>Operatör verilirse {@link FilterEvaluator#versionMatches} ile karşılaştırılır —
+     * teslimat motorundaki denetimle aynı mantık. İki katman aynı sonucu vermezse funnel
+     * boşuna başlar ve ilerler; mesaj sonraki kapıda durdurulsa bile durum kaydı yazılır.
+     */
+    private static boolean versionCriterionMatches(Object expected, Object op, String actual) {
+        String want = str(expected);
+        if (isBlank(want)) {
+            return true;
         }
-        return true;
+        String operator = str(op);
+        if (isBlank(operator)) {
+            return want.equals(actual);
+        }
+        return FilterEvaluator.versionMatches(orEmpty(actual), operator, want);
     }
 
     @SuppressWarnings("unchecked")
