@@ -242,7 +242,32 @@ public class InsightEngine {
         putIfPresent(message, "display", emptyToNull(insight.get("display")));
         putIfPresent(message, "action", emptyToNull(insight.get("action")));
         message.put("force", true);
+        // SDK aksiyon sonrası YEREL opt-out yazıyor ve bir daha göstermiyor. Sıklık ayarı
+        // "her seferinde göster" ise bunu yapmamalı — ama SDK insight'ın sıklığını bilmiyor,
+        // sunucunun söylemesi gerekiyor. Alan YALNIZ true olduğunda yazılır: eski SDK
+        // sürümleri bilmediği alanı yok sayar, davranışları değişmez.
+        if (!showsOnce(insight)) {
+            message.put("skip_optout", true);
+        }
         return message;
+    }
+
+    /**
+     * Insight "cihaz başına bir kez" mi gösteriliyor?
+     *
+     * <p>Portal iki seçenek sunuyor: "1 kez göster" ({@code maxPerDevice = 1}) ve
+     * "her seferinde göster" ({@code maxPerDevice = 9999}). Aksiyon sonrası kalıcı susturma
+     * yalnız birincisinde anlamlı; ikincisinde operatörün açık seçimini ezerdi.
+     */
+    @SuppressWarnings("unchecked")
+    static boolean showsOnce(Map<String, Object> insight) {
+        Object raw = insight.get("frequency");
+        if (!(raw instanceof Map<?, ?> map)) {
+            return true;   // frekans tanımsızsa eski davranış: tek gösterim
+        }
+        Map<String, Object> frequency = (Map<String, Object>) map;
+        return longValue(frequency.get("maxPerDevice"),
+                longValue(frequency.get("max_per_device"), 1)) <= 1;
     }
 
     /** {@code {{alan}}} yer tutucularını GCL payload'ından doldurur. */

@@ -78,13 +78,38 @@ public class SdkMessageHandler {
 
         recordDeliveryAction(insightId, deviceId, action);
 
-        if ("action_clicked".equals(action)) {
-            String actionType = actionTypeOf(insightId);
-            if (!NO_OPTOUT_ACTION_TYPES.contains(actionType)) {
-                redis.opsForValue().set(RedisKeys.insightOptout(insightId, deviceId), "1");
-            }
+        if ("action_clicked".equals(action) && shouldOptOutOnAction(insightId)) {
+            redis.opsForValue().set(RedisKeys.insightOptout(insightId, deviceId), "1");
         }
         log.info("insight_action — insight={} device={} action={}", insightId, deviceId, action);
+    }
+
+    /**
+     * Aksiyona tıklamak bu insight'ı kalıcı olarak susturmalı mı?
+     *
+     * <p><b>İki koşul birden:</b>
+     * <ol>
+     *   <li>Sıklık ayarı "1 kez göster" olmalı. "Her seferinde göster" seçiliyse susturmak
+     *       operatörün açık seçimini sessizce ezerdi — ayar hiç uygulanmazdı, çünkü opt-out
+     *       kapısı frekans kapısından ÖNCE çalışıyor.</li>
+     *   <li>Aksiyon tipi tekrarlanabilir olmamalı ({@code return_to}, {@code set_value}).</li>
+     * </ol>
+     *
+     * <p>Frekans okunamazsa eski davranış: sustur.
+     */
+    private boolean shouldOptOutOnAction(String insightId) {
+        if (NO_OPTOUT_ACTION_TYPES.contains(actionTypeOf(insightId))) {
+            return false;
+        }
+        try {
+            Long max = jdbcTemplate.queryForObject(
+                    "SELECT coalesce((frequency->>'maxPerDevice')::bigint, 1) FROM insights WHERE id = ?::uuid",
+                    Long.class, insightId);
+            return max == null || max <= 1;
+        } catch (Exception e) {
+            log.warn("Sıklık ayarı okunamadı, eski davranış uygulanıyor — insight={}", insightId);
+            return true;
+        }
     }
 
     public void handleInsightOptout(JsonNode msg) {
