@@ -88,6 +88,35 @@ Test verisi sonrasında temizlendi.
 
 ---
 
+## 🔸 GitHub push borcu — ERTELENDİ (2026-12-05)
+
+Üç repoda da commit'ler yerelde duruyor. Çalışan ortam bunları içeriyor; eksik olan
+tek şey uzak repolarda olmamaları.
+
+| Repo | Bekleyen | İçinde ne var |
+|---|---|---|
+| `path-io-backend-java` | 18 commit | GCL funnel tüketicisi, iki WebSocket düzeltmesi, `/api/version`, sürüm operatörleri, java-start/stop scriptleri |
+| `path-io-platform-node` | 6 commit | Portal sürüm ölçütü arayüzü, iOS entegrasyon dokümanı, doküman tutarsızlık düzeltmeleri |
+| `app-insight-ios-sdk` | 2 commit + **v1.5.1 etiketi** | Aksiyon sonrası opt-out sunucu kararına bağlandı; README ekran adı örnekleri düzeltildi |
+
+**En kritiği SDK:** v1.5.1 push edilmeden uygulama yeni SDK'yı çekemez, dolayısıyla
+"her seferinde göster" ayarı cihazda tam çalışmaz (sunucu tarafı hazır, SDK yerel
+opt-out yazmaya devam ediyor).
+
+Push komutu — kimlik değiştirme gerekiyor:
+
+```bash
+gh auth switch --user umutboz-agesa
+git -c credential.helper= -c credential.helper='!gh auth git-credential' push origin main
+# SDK için ayrıca:  --tags
+gh auth switch --user umutboz
+```
+
+Not: `path-io-platform-node` reposunun `.git/config` dosyasında düz metin (süresi
+dolmuş) bir PAT duruyor — push öncesi temizlenmeli.
+
+---
+
 ## Faz 0'dan kalanlar (altyapı erişimi bekliyor)
 
 Kod tarafında yapılacak bir şey yok; üçü de dış sistem erişimi istiyor.
