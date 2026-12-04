@@ -197,7 +197,10 @@ public class InsightService {
     private static final List<String> DISPLAY_STYLES = List.of("banner", "modal", "toast");
     private static final List<String> ACTION_TYPES =
             List.of("deeplink", "url", "dismiss", "redirect", "return_to", "set_value");
-    private static final List<String> TARGET_TYPES = List.of("all", "platform", "device", "devices");
+    private static final List<String> TARGET_TYPES = List.of("all", "platform", "device", "devices", "filter");
+
+    /** Sürüm ölçütü operatörleri — FilterEvaluator ile aynı küme. */
+    private static final List<String> VERSION_OPS = List.of("=", "!=", "<", "<=", ">", ">=");
 
     private static void validateStatus(Object status) {
         if (status != null && !contains(STATUSES, status)) {
@@ -238,7 +241,13 @@ public class InsightService {
     /**
      * {@code target} discriminated union: {@code all} ek alan istemez,
      * {@code platform} → {@code platform}, {@code device} → {@code device_id},
-     * {@code devices} → boş olmayan {@code device_ids}.
+     * {@code devices} → boş olmayan {@code device_ids},
+     * {@code filter} → {@code filter} nesnesi (platform / appVersion / osVersion + operatör).
+     *
+     * <p><b>Node'dan bilinçli sapma:</b> Node'un insight şemasındaki union {@code filter}
+     * tipini içermiyor — orada yalnız elle gönderim yolundan gelebiliyordu, kayıtlı
+     * insight'a yazılamıyordu. Sürüm hedeflemesi portalden kaydedilebilsin diye union
+     * burada genişletildi.
      */
     @SuppressWarnings("unchecked")
     private static void validateTarget(Map<String, Object> target) {
@@ -265,10 +274,51 @@ public class InsightService {
                     throw validationFailed();
                 }
             }
+            case "filter" -> validateDeviceFilter(target.get("filter"));
             default -> {
                 // "all" — ek alan yok
             }
         }
+    }
+
+    /**
+     * Cihaz filtresi: en az bir ölçüt dolu olmalı; operatör verilmişse tanınan bir operatör
+     * olmalı ve yanında sürüm bulunmalı.
+     *
+     * <p>Operatör ZORUNLU DEĞİL — verilmezse ön ek eşleşmesi uygulanır ({@code "3.9"} → 3.9.x),
+     * funnel hedef filtrelerindeki eski davranışla aynı.
+     */
+    @SuppressWarnings("unchecked")
+    private static void validateDeviceFilter(Object raw) {
+        if (!(raw instanceof Map<?, ?> map) || map.isEmpty()) {
+            throw validationFailed();
+        }
+        Map<String, Object> filter = (Map<String, Object>) map;
+
+        Object platform = filter.get("platform");
+        if (platform != null && !contains(List.of("ios", "android"), platform)) {
+            throw validationFailed();
+        }
+
+        boolean any = platform != null;
+        any |= validateVersionCriterion(filter.get("appVersion"), filter.get("appVersionOp"));
+        any |= validateVersionCriterion(filter.get("osVersion"), filter.get("osVersionOp"));
+
+        if (!any) {
+            throw validationFailed();   // tamamen boş filtre "tüm cihazlar" demek olurdu
+        }
+    }
+
+    /** @return ölçüt dolu mu; biçim bozuksa doğrudan fırlatır. */
+    private static boolean validateVersionCriterion(Object version, Object op) {
+        boolean hasVersion = version instanceof String v && !v.isBlank();
+        if (op != null && !contains(VERSION_OPS, op)) {
+            throw validationFailed();
+        }
+        if (op != null && !hasVersion) {
+            throw validationFailed();   // operatör var ama karşılaştırılacak sürüm yok
+        }
+        return hasVersion;
     }
 
     // ── Yardımcılar ──────────────────────────────────────────────────────────
