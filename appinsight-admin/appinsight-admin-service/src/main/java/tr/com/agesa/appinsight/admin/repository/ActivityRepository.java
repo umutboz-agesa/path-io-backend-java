@@ -41,7 +41,26 @@ public class ActivityRepository {
     private static final String ACTIVITY_COLUMNS = """
             se.time::text AS time, se.device_id, se.session_id, se.screen_name,
             se.event_type, se.duration_ms, se.platform, se.properties,
-            s.model, s.os_version, s.app_version
+            s.model, s.os_version, s.app_version, ident.analytics_user_id
+            """;
+
+    /**
+     * Cihazın GA kimliği. {@code LATERAL} + {@code LIMIT 1}, çünkü ilişki N:N — bir cihazda
+     * birden çok kullanıcı login olmuş olabilir. <b>En taze</b> olanı gösteriyoruz; cihazı
+     * en son kimin kullandığı sorusunun cevabı bu.
+     *
+     * <p>{@code device_identities_device_idx} (app_id, device_id, last_seen DESC) ile
+     * indeks taraması yapar, sıralama bedeli yok.
+     */
+    private static final String IDENTITY_JOIN = """
+            LEFT JOIN LATERAL (
+              SELECT di.analytics_user_id
+              FROM device_identities di
+              WHERE di.app_id = se.app_id AND di.device_id = se.device_id
+                AND di.analytics_user_id IS NOT NULL
+              ORDER BY di.last_seen DESC
+              LIMIT 1
+            ) ident ON true
             """;
 
     private final JdbcTemplate timescaleJdbcTemplate;
@@ -58,10 +77,11 @@ public class ActivityRepository {
                 SELECT %s
                 FROM screen_events se
                 LEFT JOIN sessions s ON s.id = se.session_id
+                %s
                 WHERE se.app_id = ? AND se.device_id = ?
                 ORDER BY se.time DESC
                 LIMIT ? OFFSET ?
-                """.formatted(ACTIVITY_COLUMNS), activityRowMapper(), appId, deviceId, limit, offset);
+                """.formatted(ACTIVITY_COLUMNS, IDENTITY_JOIN), activityRowMapper(), appId, deviceId, limit, offset);
     }
 
     /**
@@ -73,9 +93,10 @@ public class ActivityRepository {
                 SELECT DISTINCT ON (se.device_id) %s
                 FROM screen_events se
                 LEFT JOIN sessions s ON s.id = se.session_id
+                %s
                 WHERE se.app_id = ?
                 ORDER BY se.device_id, se.time DESC
-                """.formatted(ACTIVITY_COLUMNS), activityRowMapper(), appId);
+                """.formatted(ACTIVITY_COLUMNS, IDENTITY_JOIN), activityRowMapper(), appId);
     }
 
     /** Oturumun ekran bazlı özeti. {@code views} ve {@code total_duration_ms} string döner. */
@@ -136,6 +157,7 @@ public class ActivityRepository {
             row.put("model", rs.getString("model"));
             row.put("os_version", rs.getString("os_version"));
             row.put("app_version", rs.getString("app_version"));
+            row.put("analytics_user_id", rs.getString("analytics_user_id"));
             return row;
         };
     }

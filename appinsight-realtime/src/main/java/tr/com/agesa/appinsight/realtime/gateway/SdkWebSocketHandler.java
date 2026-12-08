@@ -105,6 +105,7 @@ public class SdkWebSocketHandler extends TextWebSocketHandler {
                 case "insight_action" -> messageHandler.handleInsightAction(msg);
                 case "insight_optout" -> messageHandler.handleInsightOptout(msg);
                 case "member_register" -> messageHandler.handleMemberRegister(session, msg);
+                case "analytics_id" -> messageHandler.handleAnalyticsId(session, msg);
                 default -> log.warn("Bilinmeyen WS mesaj tipi: {}", type);
             }
         } catch (Exception e) {

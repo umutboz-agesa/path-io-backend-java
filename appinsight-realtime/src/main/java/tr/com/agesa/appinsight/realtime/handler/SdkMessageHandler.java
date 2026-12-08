@@ -154,6 +154,67 @@ public class SdkMessageHandler {
                 conn.platform());
     }
 
+    /**
+     * GA4/Firebase kimlik köprüsü — SDK'nın bildirdiği analytics kimliğini cihaza bağlar.
+     *
+     * <h2>İki anahtar</h2>
+     * <ul>
+     *   <li>{@code analytics_id} → GA BigQuery export'taki {@code user_id}. Uygulamada
+     *       {@code Analytics.setUserID()} ile aynı değer, yani <b>yalnız login sonrası</b>
+     *       dolu. Giriş yapmamış kullanıcıda boş gelir.</li>
+     *   <li>{@code instance_id} → GA'daki {@code user_pseudo_id} ({@code appInstanceID}).
+     *       İlk açılıştan beri var, login gerektirmez.</li>
+     * </ul>
+     *
+     * <h2>Neden silme yok</h2>
+     * Logout'ta satır SİLİNMİYOR. GA sorgusu geçmişe bakıyor (3 aylık pencere); iki ay
+     * önceki bir {@code user_id}'yi cihaza çevirebilmek için eşleşmenin durması şart.
+     * Logout yalnız SDK tarafında etkili: kimlik {@code UserDefaults}'tan silinir, bir
+     * daha gönderilmez, dolayısıyla {@code last_seen} bayatlar.
+     *
+     * <p><b>Faz 3 kuralı:</b> {@code user_id → device_id} çözümlemesi en TAZE eşleşmeyi
+     * seçmeli. Aksi hâlde cihazını devrettiği/çıkış yaptığı bir telefona insight gider.
+     */
+    public void handleAnalyticsId(WebSocketSession session, JsonNode msg) {
+        SdkConnectionManager.SdkConnection conn = connectionManager.findBySession(session);
+        if (conn == null) {
+            return;   // sdk_init olmadan gelen mesaj yok sayılır
+        }
+        String analyticsId = trimToNull(msg.path("analytics_id").asText(null));
+        String instanceId = trimToNull(msg.path("instance_id").asText(null));
+        if (analyticsId == null && instanceId == null) {
+            return;   // taşıyacak kimlik yok
+        }
+
+        // Tekillik indeksi COALESCE(analytics_user_id, '') üzerinde tanımlı, bu yüzden
+        // ON CONFLICT hedefi de aynı ifadeyi yazmak zorunda.
+        //
+        // instance_id'de COALESCE: login öncesi gelen satır yalnız instance_id taşır;
+        // login sonrası aynı cihaz için analytics_id'li AYRI bir satır açılır ve onun
+        // instance_id'si boş gelebilir. Boş değerin dolusunu ezmesini istemiyoruz.
+        jdbcTemplate.update("""
+                INSERT INTO device_identities
+                  (id, app_id, device_id, analytics_user_id, analytics_instance_id, first_seen, last_seen)
+                VALUES (gen_random_uuid(), ?, ?, ?, ?, now(), now())
+                ON CONFLICT (app_id, device_id, COALESCE(analytics_user_id, '')) DO UPDATE SET
+                  analytics_instance_id = COALESCE(EXCLUDED.analytics_instance_id,
+                                                   device_identities.analytics_instance_id),
+                  last_seen = now()
+                """,
+                UUID.fromString(conn.appId()), conn.deviceId(), analyticsId, instanceId);
+
+        log.info("analytics_id — device={} analyticsId={} instanceId={}",
+                conn.deviceId(), analyticsId, instanceId);
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     /** Bağlantı kapandığında oturumu kapat (Node: {@code sessionService.end}). */
     public void endSession(String sessionId) {
         try {
